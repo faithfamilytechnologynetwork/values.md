@@ -193,3 +193,64 @@ The standard's branch was read again. The Roman Catholic example now takes its d
 web search and declares no search server, so on this host that pane answers from its prompt
 and says it cannot search. Whether the host should offer search is still the owner's
 question.
+
+## 2026-12-05 — state saved ahead of a machine shutdown
+
+Written so that a fresh conversation can pick up from this file alone.
+
+**Where the project is.** SPIR, strict mode, phase `specify`. Porch is waiting at the
+`spec-approval` gate. The gate is not approved, and nobody has relayed an approval. Only the
+spec exists: no plan, no code, no pull request. Branch `builder/spir-2` is pushed and level
+with its remote at commit `8d0764d`. Nothing is running in the background, and no job, wait
+or consultation is in flight.
+
+**What the spec says now** (`codev/specs/2-reference-implementation-inkli.md`): a chatbot on
+Inkling 2 Small, run as a public service that anyone can open in a browser. Parts 1 to 10 are
+the host, the collection, the window, declared models, tools, scripts and records. Part 11 is
+what the project finds out, part 12 the public service (limits, abuse, privacy), part 13
+where it runs. The Claude Code prompt adapter is not in this project. It is issue #5.
+
+**Waiting on the owner, through the architect.** Nothing below is mine to decide.
+
+1. Whether the prompt-fade demonstration (the long script, probes, recordings and control
+   panes) stays in the first version.
+2. The six hosting questions under the spec's Open Questions 1 to 6: where it runs (Railway
+   recommended), the limit figures, web search for the Roman Catholic pane, declared models on
+   the public service, no moderation of the host's own, and Ansari on a public service.
+3. Approval of the spec itself.
+
+**What to do when an answer arrives.**
+
+- If the prompt-fade demonstration stays: finish the two review items held for it, both in
+  part 9 of the spec. Item 5: say whether the long script's 50,000 tokens include the wrapper
+  and the reminders, make the script fit the 65,536-token window with the 8,192-token reply
+  limit in every prompt-fade pane, and state the real number of follow-up questions. As it
+  stands the arithmetic leaves room for about three, where part 12 says "about five". Item 7:
+  a probe, its answer and a reminder attached to it add nothing to the count, and that goes
+  in part 11 as a host rule the standard does not define.
+- If it goes: take the script, probes, recordings and control panes out of the spec, with
+  their criteria, scenarios, risks and the findings that depend on them, and say what the
+  first version shows in their place.
+- Fold the owner's answers to the hosting questions into Desired State, so the spec states
+  one design. Then commit, push and tell the architect. The spec stays at the gate.
+- Run `porch approve 2 spec-approval --a-human-explicitly-approved-this` only after the
+  architect relays the owner's approval. Then `porch next`, and keep its whole output the
+  first time.
+
+**Before implementation can start.** This branch has no `spec/` and no `values/`. Pull
+request #4, which carries them, is still open. The architect decides how they reach this
+branch. The first live tool call should confirm that the endpoint does not need a reply's
+reasoning sent back.
+
+**Live checks.** A provider key for live checks has been made available to this builder,
+outside the repository. It is from the account that trained the checkpoint, so loading the
+checkpoint from a second account is still not verified. The results of the checks made on
+2026-11-21 are in the spec's Current State. The small script that made them was in a
+temporary directory and may not survive a restart. It is quick to write again and nothing
+depends on it.
+
+**Standing rules a new conversation needs.** Stage files by path, never all at once. Never
+approve a gate without the owner's decision relayed by the architect. Never edit
+`status.yaml` by hand. Change nothing under `spec/` or `values/`. Findings about the standard
+go to the architect. The review files under `codev/projects/` and the `.builder-*` files are
+untracked on purpose.
