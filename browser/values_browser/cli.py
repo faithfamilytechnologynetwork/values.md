@@ -38,7 +38,7 @@ def check(
 ) -> None:
     """Apply the standard's checks and the collection rules, C1 to C5, to every package in a
     collection. Exits 0 when every package is accepted, 1 when any is refused, and 2 when the
-    collection could not be judged."""
+    collection could not be judged or the path is not a collection."""
     if not collection.is_dir():
         raise typer.BadParameter(f"{collection} is not a directory")
     checker_fixtures.block_network()

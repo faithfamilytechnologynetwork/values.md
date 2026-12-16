@@ -23,7 +23,8 @@ uv run --project browser python -m values_browser tests
 - `check <collection>` applies the standard's checks and then the collection rules to every
   package folder in the collection, and prints `accepted` or `refused` for each, with the
   rules a refused package breaks. It exits 0 when every package is accepted, 1 when any is
-  refused, and 2 when the standard's checker could not judge the collection at all.
+  refused, and 2 when the standard's checker could not judge the collection at all, or when
+  the path given is not a directory holding package folders. The message says which.
 - `changes` reads the paths a pull request changes, separated by NUL as `git diff -z` writes
   them, prints them, and applies the one-folder rule. It exits 0 when the rule holds and 1
   when it does not.

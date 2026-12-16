@@ -165,9 +165,11 @@ def could_not_judge() -> list[str]:
 
 
 def size_limit() -> list[str]:
-    """One byte over the limit fails C4. Exactly at the limit passes."""
+    """One byte over the limit fails C4. Exactly at the limit passes. An example is held to
+    the same limit."""
     found = []
     real = settings.load()
+    as_example = dataclasses.replace(real, examples=("accepted",))
     with tempfile.TemporaryDirectory() as temporary:
         copy = Path(temporary) / "collection"
         shutil.copytree(RULE_FIXTURES / "accepted", copy)
@@ -176,9 +178,10 @@ def size_limit() -> list[str]:
         before = sum(path.stat().st_size for path in package.rglob("*") if path.is_file())
         for size, expected in ((real.size_limit_bytes + 1, ["C4:too-large"]), (real.size_limit_bytes, [])):
             padding.write_bytes(b"a" * (size - before))
-            judgement = collection.judge(copy, real).packages["accepted"]
-            if _codes(judgement) != expected:
-                found.append(f"a package of {size:,} bytes gave {_codes(judgement)}, expected {expected}")
+            for label, used in (("a package", real), ("an example", as_example)):
+                judgement = collection.judge(copy, used).packages["accepted"]
+                if _codes(judgement) != expected:
+                    found.append(f"{label} of {size:,} bytes gave {_codes(judgement)}, expected {expected}")
     return found
 
 
