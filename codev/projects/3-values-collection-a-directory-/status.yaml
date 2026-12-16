@@ -14,11 +14,11 @@ plan_phases:
     status: complete
   - id: phase_4
     title: The marketplace file and publishing
-    status: in_progress
+    status: complete
   - id: phase_5
     title: Policy, contributing guide and pull request template
-    status: pending
-current_plan_phase: phase_4
+    status: in_progress
+current_plan_phase: phase_5
 gates:
   spec-approval:
     status: approved
@@ -34,10 +34,10 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 started_at: '2026-11-21T05:17:11.578Z'
-updated_at: '2026-12-16T23:32:19.281Z'
+updated_at: '2026-12-16T23:43:44.874Z'
 context_refreshes:
   - boundary: enter:implement
     offered_at: '2026-12-16T22:04:26.515Z'
@@ -51,3 +51,5 @@ context_refreshes:
   - boundary: plan-phase:phase_4
     offered_at: '2026-12-16T23:19:47.927Z'
     acknowledged_at: '2026-12-16T23:20:39.148Z'
+  - boundary: plan-phase:phase_5
+    offered_at: '2026-12-16T23:43:44.776Z'
