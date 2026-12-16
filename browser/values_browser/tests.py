@@ -20,6 +20,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
+import jinja2
 import values_checker
 from ruamel.yaml import YAML
 from values_checker import rules
@@ -459,14 +460,15 @@ def _section_name(frontmatter: dict) -> str:
 
 
 def site_pages_exist() -> list[str]:
-    """A list page, one page for each package and the stylesheet, and nothing else."""
+    """A list page, one page for each package, the stylesheet and the script, and nothing
+    else."""
     found = []
     for label, out, names in (
         ("the page fixture", _fixture_site(), list(_site_manifest()["packages"])),
         ("values/", _values_site(), list(settings.load().examples)),
     ):
         built = sorted(path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file())
-        expected = sorted(["index.html", "assets/site.css"] + [f"values/{name}/index.html" for name in names])
+        expected = sorted(["index.html", "assets/site.css", "assets/list.js"] + [f"values/{name}/index.html" for name in names])
         if built != expected:
             found.append(f"{label}: built {built}, expected {expected}")
     return found
@@ -752,6 +754,28 @@ def _steward_problems(label: str, root: Element, link: str | None, address: str 
     return found
 
 
+def _badge_problems(label: str, out: Path) -> list[str]:
+    """No built page speaks of verifying, shows a tick, or holds an image or a badge. Run on
+    the page fixture, whose packages' text is written by hand and says none of these, so all
+    of it would be the site's own."""
+    found = []
+    pages = sorted(out.rglob("*.html"))
+    if not pages:
+        found.append(f"{label}: no page was found, so nothing was checked")
+    for path in pages:
+        where = f"{label}: {path.relative_to(out).as_posix()}"
+        root = parse_page(path)
+        text = root.text().lower()
+        if "verif" in text:
+            found.append(f"{where} speaks of verifying")
+        found += [f"{where} shows {tick!r}" for tick in TICKS if tick in text]
+        if root.find(tag="img") or root.find(tag="svg"):
+            found.append(f"{where} holds an image")
+        if any("badge" in f"{element.attributes.get('id')} {element.attributes.get('class')}".lower() for element in root.elements()):
+            found.append(f"{where} holds a badge")
+    return found
+
+
 def claim_wording() -> list[str]:
     """Each kind of claim has its fixed wording; an address the collection did not check is
     labelled so and is not a link; and the site's own words never say verified, speak of
@@ -773,9 +797,7 @@ def claim_wording() -> list[str]:
         found += _steward_problems(name, root, package["steward_link"], package["steward_address"])
     words = _own_words()
     found += _own_words_problems(words)
-    for path in sorted(out.rglob("*.html")):
-        if parse_page(path).find(tag="img") or parse_page(path).find(tag="svg"):
-            found.append(f"{path.relative_to(out)} holds an image")
+    found += _badge_problems("the page fixture", out)
     if len(_own_words_problems({"a template": "<p>A verified badge ✓</p>\n<p>endorsed</p>"})) != 4:
         found.append("the check of the site's own words misses a word it is meant to catch")
     return found
@@ -1028,40 +1050,47 @@ def claude_code() -> list[str]:
     return found
 
 
+def _relative_link_problems(label: str, out: Path) -> list[str]:
+    found = []
+    internal = 0
+    for path in sorted(out.rglob("*.html")):
+        from_root = path.relative_to(out).as_posix()
+        for element in parse_page(path).elements():
+            for attribute in ("href", "src"):
+                target = element.attributes.get(attribute)
+                if target is None:
+                    continue
+                scheme = urlsplit(target).scheme
+                if scheme:
+                    if scheme != "https":
+                        found.append(f"{label}: {from_root} links to {target!r}, which is not https")
+                    continue
+                internal += 1
+                if target.startswith("/"):
+                    found.append(f"{label}: {from_root} links to {target!r}, from the server's root")
+                    continue
+                resolved = urlsplit(urljoin(f"https://pages.example.org/project/{from_root}", target)).path
+                if not resolved.startswith("/project/"):
+                    found.append(f"{label}: {from_root} links to {target!r}, outside the site")
+                    continue
+                inside = resolved[len("/project/"):]
+                if not inside or inside.endswith("/"):
+                    inside += "index.html"
+                if not (out / inside).is_file():
+                    found.append(f"{label}: {from_root} links to {target!r}, and no built file is there")
+    if not internal:
+        found.append(f"{label}: no link between built pages was found, so nothing was checked")
+    return found
+
+
 def relative_links() -> list[str]:
     """No link between built pages starts with /, and each resolves to a built file when the
     site is served from a subdirectory. Every other link is https."""
-    found = []
-    for label, out in (("the page fixture", _fixture_site()), ("values/", _values_site())):
-        internal = 0
-        for path in sorted(out.rglob("*.html")):
-            from_root = path.relative_to(out).as_posix()
-            for element in parse_page(path).elements():
-                for attribute in ("href", "src"):
-                    target = element.attributes.get(attribute)
-                    if target is None:
-                        continue
-                    scheme = urlsplit(target).scheme
-                    if scheme:
-                        if scheme != "https":
-                            found.append(f"{label}: {from_root} links to {target!r}, which is not https")
-                        continue
-                    internal += 1
-                    if target.startswith("/"):
-                        found.append(f"{label}: {from_root} links to {target!r}, from the server's root")
-                        continue
-                    resolved = urlsplit(urljoin(f"https://pages.example.org/project/{from_root}", target)).path
-                    if not resolved.startswith("/project/"):
-                        found.append(f"{label}: {from_root} links to {target!r}, outside the site")
-                        continue
-                    inside = resolved[len("/project/"):]
-                    if not inside or inside.endswith("/"):
-                        inside += "index.html"
-                    if not (out / inside).is_file():
-                        found.append(f"{label}: {from_root} links to {target!r}, and no built file is there")
-        if not internal:
-            found.append(f"{label}: no link between built pages was found, so nothing was checked")
-    return found
+    return [
+        problem
+        for label, out in (("the page fixture", _fixture_site()), ("values/", _values_site()))
+        for problem in _relative_link_problems(label, out)
+    ]
 
 
 def footer() -> list[str]:
@@ -1102,6 +1131,435 @@ def chatbot_link() -> list[str]:
         expected = f"https://chat.example.org/?value-system={name}"
         if anchor is None or anchor.attributes.get("href") != expected or anchor.text() != expected:
             found.append(f"{name}: no try-it link to {expected}, with the address as its text")
+    return found
+
+
+# The list page's search and filters. The script is not run here: these tests check the keys
+# written into the page, by comparing them as the script compares them, and a browser tried
+# by hand checks the script.
+
+FILTER_SELECTS = {"tradition": "filter-tradition", "language": "filter-language", "claim": "filter-claim"}
+CLAIM_ORDER = ("individual", "organization", "official")
+
+
+def _fold(text: str) -> str:
+    """The letters A to Z to lower case and nothing else, written here apart from the page
+    module's."""
+    return "".join(chr(ord(character) + 32) if "A" <= character <= "Z" else character for character in text)
+
+
+def _item_name(item: Element) -> str | None:
+    link = item.one(tag="a")
+    return None if link is None else link.text()
+
+
+def _keeps(key: str, item: Element, value: str | None) -> bool:
+    """Whether a filter's choice keeps a list item, compared as the list page's script does."""
+    if key == "tradition":
+        return item.attributes.get("data-tradition") == value
+    if key == "language":
+        return value in (item.attributes.get("data-languages") or "").split(" ")
+    return item.attributes.get("data-claim") == value
+
+
+def _filters_shown(out: Path) -> dict:
+    """Each filter's choices after its first, with the label shown and the names of the items
+    each keeps, in the list's order. A filter with no select, or whose first choice is not
+    the empty one that keeps everything, is None."""
+    root = parse_page(out / "index.html")
+    items = _list_items(out)
+    shown = {}
+    for key, select_id in FILTER_SELECTS.items():
+        select = root.one(tag="select", id=select_id)
+        options = [] if select is None else select.find(tag="option")
+        if not options or options[0].attributes.get("value") != "":
+            shown[key] = None
+            continue
+        shown[key] = [
+            {"label": option.text(), "members": [_item_name(item) for item in items if _keeps(key, item, option.attributes.get("value"))]}
+            for option in options[1:]
+        ]
+    return shown
+
+
+def _search_problems(label: str, items: dict[str, Element], parts: dict[str, list[str]]) -> list[str]:
+    """Each item's search text is folded and holds each of its parts, folded."""
+    found = []
+    for name, wanted in parts.items():
+        item = items.get(name)
+        text = None if item is None else item.attributes.get("data-search")
+        if text is None:
+            found.append(f"{label}: {name} has no search text")
+            continue
+        if text != _fold(text):
+            found.append(f"{label}: {name}: the search text is not folded: {text!r}")
+        missing = [part for part in wanted if _fold(part) not in text]
+        if missing:
+            found.append(f"{label}: {name}: the search text lacks {missing}")
+    return found
+
+
+def filter_keys() -> list[str]:
+    """Each filter's choices keep exactly the packages site.json gives, and for values/ the
+    packages worked out here from the checker's reading. The traditions Islam and islam are
+    one choice. Each item's search text holds its name, description, steward, tradition and
+    tags, and each search in site.json leaves the packages it gives."""
+    found = []
+    manifest = _site_manifest()
+    out = _fixture_site()
+    spellings = {manifest["packages"][name]["tradition"].split(", ")[0] for name in ("adab-circle", "zakat-notes")}
+    if len(spellings) != 2 or len({_fold(spelling) for spelling in spellings}) != 1:
+        found.append(f"the page fixture's two traditions that differ only in case are {spellings}")
+    shown = _filters_shown(out)
+    for key in FILTER_SELECTS:
+        if shown[key] != manifest["filters"][key]:
+            found.append(f"the page fixture: the {key} filter keeps {shown[key]}, expected {manifest['filters'][key]}")
+    items = {_item_name(item): item for item in _list_items(out)}
+    found += _search_problems("the page fixture", items, {
+        name: [name, package["description"], package["steward"]]
+        + [part for label, value in package["details"] if label in ("Tradition", "Tags") for part in value.split(", ")]
+        for name, package in manifest["packages"].items()
+    })
+    for search in manifest["searches"]["queries"]:
+        query = _fold(search["query"].strip())
+        kept = [name for name, item in items.items() if query in (item.attributes.get("data-search") or "")]
+        if kept != search["members"]:
+            found.append(f"the page fixture: a search for {search['query']!r} keeps {kept}, expected {search['members']}")
+
+    reports = _values_reports()
+    groups: dict[str, dict] = {key: {} for key in FILTER_SELECTS}
+    parts = {}
+    for name in sorted(reports):
+        frontmatter = reports[name].frontmatter
+        if "tradition" in frontmatter:
+            first = frontmatter["tradition"][0]
+            groups["tradition"].setdefault(_fold(first), {"label": first, "members": []})["members"].append(name)
+        for language in frontmatter.get("languages", []):
+            members = groups["language"].setdefault(_fold(language), {"label": language, "members": []})["members"]
+            if name not in members:
+                members.append(name)
+        claim = frontmatter["steward"]["claim"]
+        groups["claim"].setdefault(claim, {"label": claim, "members": []})["members"].append(name)
+        parts[name] = [name, frontmatter["description"], frontmatter["steward"]["name"], *frontmatter.get("tradition", []), *frontmatter.get("tags", [])]
+    expected = {
+        "tradition": [groups["tradition"][key] for key in sorted(groups["tradition"])],
+        "language": [groups["language"][key] for key in sorted(groups["language"])],
+        "claim": [groups["claim"][claim] for claim in CLAIM_ORDER if claim in groups["claim"]],
+    }
+    shown = _filters_shown(_values_site())
+    for key in FILTER_SELECTS:
+        if shown[key] != expected[key]:
+            found.append(f"values/: the {key} filter keeps {shown[key]}, expected {expected[key]}")
+    found += _search_problems("values/", {_item_name(item): item for item in _list_items(_values_site())}, parts)
+    return found
+
+
+def controls_hidden_without_script() -> list[str]:
+    """The search box and the filters are in the list page as delivered, inside an element
+    with the hidden attribute, which only the script removes. No list item is hidden. The one
+    script is the site's own, by relative address, with nothing written inside it."""
+    found = []
+    for label, out in (("the page fixture", _fixture_site()), ("values/", _values_site())):
+        root = parse_page(out / "index.html")
+        controls = root.one(tag="div", id="filters")
+        if controls is None or "hidden" not in controls.attributes:
+            found.append(f"{label}: the filter controls are not hidden as delivered")
+        else:
+            for control_id in ("search", *FILTER_SELECTS.values()):
+                if controls.one(id=control_id) is None:
+                    found.append(f"{label}: the control {control_id} is not among the hidden controls")
+        no_match = root.one(id="no-match")
+        if no_match is None or "hidden" not in no_match.attributes:
+            found.append(f"{label}: the line saying nothing matches is not hidden as delivered")
+        hidden = [_item_name(item) for item in _list_items(out) if "hidden" in item.attributes]
+        if hidden:
+            found.append(f"{label}: the list hides {hidden} as delivered")
+        scripts = [(script.attributes.get("src"), script.text()) for script in root.find(tag="script")]
+        if scripts != [("assets/list.js", "")]:
+            found.append(f"{label}: the list page's scripts are {scripts}, expected only assets/list.js")
+    return found
+
+
+# The content security policy, written here by hand.
+CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+POLICY_ELEMENT = f'<meta http-equiv="Content-Security-Policy" content="{CONTENT_SECURITY_POLICY}">\n'
+
+
+def _csp_problems(label: str, out: Path) -> list[str]:
+    """Every page carries the policy once, exactly, in its head and before anything it loads."""
+    found = []
+    pages = sorted(out.rglob("*.html"))
+    if not pages:
+        found.append(f"{label}: no page was found, so nothing was checked")
+    for path in pages:
+        where = f"{label}: {path.relative_to(out).as_posix()}"
+        root = parse_page(path)
+        policies = [element for element in root.find(tag="meta") if (element.attributes.get("http-equiv") or "").lower() == "content-security-policy"]
+        if len(policies) != 1 or policies[0].attributes.get("content") != CONTENT_SECURITY_POLICY:
+            found.append(f"{where} does not carry the content security policy once, exactly")
+            continue
+        policy = policies[0]
+        if policy.parent is None or policy.parent.tag != "head":
+            found.append(f"{where}: the policy is not in the head")
+        order = list(root.elements())
+        earlier = [element.tag for element in order[:order.index(policy)] if element.tag in ("link", "script", "style")]
+        if earlier:
+            found.append(f"{where}: {earlier} come before the policy")
+    return found
+
+
+def csp_present() -> list[str]:
+    """Every page of every site built here carries the content security policy."""
+    hostile, _ = _hostile_collection()
+    return [
+        problem
+        for label, out in (
+            ("the page fixture", _fixture_site()),
+            ("values/", _values_site()),
+            ("the hostile package", _site(hostile, _hostile_settings())),
+        )
+        for problem in _csp_problems(label, out)
+    ]
+
+
+# The hostile package: markup in every field the standard lets
+# hold it, written at test time and never committed, because a committed file name with <, >
+# or " would stop the repository being cloned on Windows. Each field carries its own mark, so
+# a mark found in an attribute says which field leaked.
+
+HOSTILE_NAME = "hostile"
+
+
+def _markup(mark: str) -> str:
+    """A script tag, an image tag with an event handler, a Markdown link, and & ' and ", in
+    63 characters for a mark of two, which a tradition's 64 allows."""
+    return f"<script>{mark}</script><img src=x onerror={mark}>[{mark}](javascript:{mark})&'\""
+
+
+HOSTILE_FIELDS = {
+    "description": _markup("q1"),
+    "before core": _markup("q2"),
+    "core": _markup("q3"),
+    "section": _markup("q4"),
+    "license": _markup("q5"),
+    "tradition": [_markup("q6"), _markup("q7")],
+    "authors": [_markup("q8")],
+    # A steward's name cannot hold <, > or ".
+    "steward": "Q & 'Steward' [q9](javascript:q9) onerror=q9",
+    "base": _markup("qb"),
+    "adapter": _markup("qc"),
+    "model description": _markup("qd"),
+    "server url": "https://server.example.org/" + _markup("qe"),
+    "skill description": _markup("qf"),
+    # A file name cannot hold /.
+    "file": "<script><img src=x onerror=qg>[qg](javascript:qg)&'\".md",
+    # Shown as text, because an example's steward is not checked. The schema allows ' and &.
+    "steward url": "https://steward.example.org/?a='qh'&b=(qh)",
+}
+HOSTILE_MARKS = ("q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8", "q9", "qb", "qc", "qd", "qe", "qf", "qg", "qh")
+# Every element and attribute the templates make, written here by hand.
+SITE_TAGS = {
+    "html", "head", "meta", "title", "link", "script", "body", "header", "main", "footer", "section", "div",
+    "h1", "h2", "h3", "p", "a", "span", "code", "pre", "ul", "ol", "li", "dl", "dt", "dd",
+    "label", "input", "select", "option",
+}
+SITE_ATTRIBUTES = {
+    "lang", "charset", "http-equiv", "content", "name", "rel", "href", "src", "defer", "id", "class", "hidden",
+    "for", "type", "value", "data-search", "data-tradition", "data-languages", "data-claim",
+}
+LOADING_TAGS = {"script", "link", "style", "img", "iframe", "frame", "object", "embed", "source", "video", "audio", "base"}
+
+
+def _hostile_settings() -> settings.Settings:
+    """Its licence is markup, which C2 refuses, so it is listed as an example."""
+    return _site_settings(examples=(HOSTILE_NAME,))
+
+
+def _hostile_collection() -> tuple[Path, dict]:
+    """The collection holding the hostile package, written into this run's directory once,
+    and what its pages must show."""
+    collection_path = _work / "hostile-collection"
+    fields = HOSTILE_FIELDS
+    if not collection_path.exists():
+        folder = collection_path / HOSTILE_NAME
+        (folder / "skills" / "hostile-skill").mkdir(parents=True)
+        (folder / "references").mkdir()
+        quoted = json.dumps
+        frontmatter = "\n".join([
+            "---",
+            f"name: {HOSTILE_NAME}",
+            f"description: {quoted(fields['description'])}",
+            "steward:",
+            f"  name: {quoted(fields['steward'])}",
+            "  claim: official",
+            f"  url: {quoted(fields['steward url'])}",
+            "version: 1.0.0",
+            f"license: {quoted(fields['license'])}",
+            f"authors: [{', '.join(quoted(author) for author in fields['authors'])}]",
+            f"tradition: [{', '.join(quoted(item) for item in fields['tradition'])}]",
+            "languages: [en]",
+            "tags: [hostile]",
+            "persistence:",
+            "  reinject:",
+            f"    section: {quoted(fields['section'])}",
+            "models:",
+            "  - provider: test-provider",
+            f"    base: {quoted(fields['base'])}",
+            f"    adapter: {quoted(fields['adapter'])}",
+            f"    description: {quoted(fields['model description'])}",
+            "---",
+        ])
+        body = f"{fields['before core']}\n\n## {fields['section']}\n\n{fields['core']}\n"
+        (folder / "VALUES.md").write_text(f"{frontmatter}\n{body}", encoding="utf-8")
+        (folder / ".mcp.json").write_text(json.dumps({"mcpServers": {"archive": {"url": fields["server url"]}}}), encoding="utf-8")
+        (folder / "skills" / "hostile-skill" / "SKILL.md").write_text(
+            f"---\nname: hostile-skill\ndescription: {quoted(fields['skill description'])}\n---\nDo nothing.\n", encoding="utf-8")
+        (folder / "references" / fields["file"]).write_text("A bundled text.\n", encoding="utf-8")
+    verdict = collection.judge(collection_path, _hostile_settings())
+    if not verdict.accepted:
+        raise RuntimeError(f"the hostile package was refused: {verdict}")
+    report = verdict.packages[HOSTILE_NAME].report
+    shown_on_both = [fields["description"], fields["steward"], *fields["tradition"]]
+    return collection_path, {
+        "index.html": shown_on_both,
+        f"values/{HOSTILE_NAME}/index.html": shown_on_both + [
+            fields["steward url"], fields["license"], *fields["authors"], fields["section"], fields["core"],
+            fields["base"], fields["adapter"], fields["model description"], fields["server url"],
+            fields["skill description"], f"references/{fields['file']}",
+        ],
+        "body": report.body,
+        "core": report.core,
+        "search": _fold("\n".join([HOSTILE_NAME, fields["description"], fields["steward"], *fields["tradition"], "hostile"])),
+    }
+
+
+def _carries_package_text(element: Element, attribute: str, value: str, repository_url: str) -> bool:
+    """The only places package text may reach an attribute: a list item's search text and
+    tradition key, a tradition filter's choice, and a link into the repository, whose path
+    is URL-encoded."""
+    if (element.tag, attribute) in (("li", "data-search"), ("li", "data-tradition"), ("option", "value")):
+        return True
+    return (
+        (element.tag, attribute) == ("a", "href")
+        and value.startswith(f"{repository_url}/")
+        and not any(character in value for character in "<>\"' ")
+    )
+
+
+def _hostile_problems(label: str, out: Path, hostile: dict) -> list[str]:
+    """Every hostile string is shown as text where it belongs. No element or attribute is made
+    from package text: every element and attribute is one the templates make, no attribute is
+    an event handler, and package text reaches only the attributes allowed above, holding
+    exactly what is expected. Nothing is loaded but the site's own stylesheet and script."""
+    found = []
+    repository_url = _hostile_settings().repository_url
+    pages = [where for where in hostile if where.endswith(".html")]
+    built = sorted(path.relative_to(out).as_posix() for path in out.rglob("*.html"))
+    if built != sorted(pages):
+        found.append(f"{label}: built {built}, expected {sorted(pages)}")
+    for where in pages:
+        try:
+            root = parse_page(out / where)
+        except (OSError, ValueError) as error:
+            found.append(f"{label}: {where} cannot be read as the site's markup: {error}")
+            continue
+        text = root.text()
+        found += [f"{label}: {where} does not show {string!r} as text" for string in hostile[where] if string not in text]
+        up = "../" * where.count("/")
+        for element in root.elements():
+            if element.tag not in SITE_TAGS:
+                found.append(f"{label}: {where} holds a <{element.tag}> element, which no template makes")
+            if element.tag in LOADING_TAGS:
+                own = (
+                    (element.tag == "link" and element.attributes == {"rel": "stylesheet", "href": f"{up}assets/site.css"})
+                    or (element.tag == "script" and where == "index.html" and element.attributes == {"src": "assets/list.js", "defer": None} and not element.text())
+                )
+                if not own:
+                    found.append(f"{label}: {where} loads something with <{element.tag} {element.attributes}>")
+            for attribute, value in element.attributes.items():
+                if attribute.startswith("on"):
+                    found.append(f"{label}: {where} has an event handler, {attribute}, on <{element.tag}>")
+                elif attribute not in SITE_ATTRIBUTES:
+                    found.append(f"{label}: {where} has an attribute {attribute!r} on <{element.tag}>, which no template makes")
+                elif value is not None and any(mark in value.lower() for mark in HOSTILE_MARKS) and not _carries_package_text(element, attribute, value, repository_url):
+                    found.append(f"{label}: {where}: package text reached the {attribute} of <{element.tag}>: {value!r}")
+        if where == "index.html":
+            item = next((item for item in _list_items(out) if _item_name(item) == HOSTILE_NAME), None)
+            first = HOSTILE_FIELDS["tradition"][0]
+            if item is None:
+                found.append(f"{label}: {where} does not list {HOSTILE_NAME}")
+            else:
+                keys = {key: item.attributes.get(key) for key in ("data-search", "data-tradition", "data-languages", "data-claim")}
+                wanted = {"data-search": hostile["search"], "data-tradition": _fold(first), "data-languages": "en", "data-claim": "official"}
+                if keys != wanted:
+                    found.append(f"{label}: {where}: the list item's keys are {keys}, expected {wanted}")
+            select = root.one(tag="select", id="filter-tradition")
+            choices = [] if select is None else [(option.attributes.get("value"), option.text()) for option in select.find(tag="option")[1:]]
+            if choices != [(_fold(first), first)]:
+                found.append(f"{label}: {where}: the tradition choices are {choices}, expected the one for {first!r}")
+        else:
+            for element_id, expected in (("body", hostile["body"]), ("core", hostile["core"])):
+                shown = root.one(tag="pre", id=element_id)
+                if shown is None or shown.text() != expected:
+                    found.append(f"{label}: {where}: the {element_id} block is not exactly {expected!r}")
+            heading = root.one(tag="h3", id="core-heading")
+            if heading is None or HOSTILE_FIELDS["section"] not in heading.text():
+                found.append(f"{label}: {where}: the core's heading does not show the section's name")
+    return found
+
+
+def hostile_text() -> list[str]:
+    """A package with markup in every field that allows it is built into pages that show all
+    of it as text, with the pages' own markup unchanged around it."""
+    collection_path, hostile = _hostile_collection()
+    return _hostile_problems("the hostile package", _site(collection_path, _hostile_settings()), hostile)
+
+
+def _broken_copy(out: Path, name: str, page_path: str, old: str, new: str) -> Path | None:
+    """A copy of a built site with one page changed on purpose, or None when the text to
+    change is not on the page, so that the break cannot be made."""
+    copy = _work / name
+    shutil.copytree(out, copy)
+    target = copy / page_path
+    text = target.read_text(encoding="utf-8")
+    if old not in text:
+        return None
+    target.write_text(text.replace(old, new, 1), encoding="utf-8")
+    return copy
+
+
+def deliberate_breaks() -> list[str]:
+    """The checks behind hostile_text, relative_links, claim_wording and csp_present each
+    report a site broken on purpose: built with autoescaping off, with a link from the
+    server's root, with a "verified" badge, and with a page that lacks the policy."""
+    collection_path, hostile = _hostile_collection()
+    unbroken = site.environment
+
+    def unescaped() -> jinja2.Environment:
+        environment = unbroken()
+        environment.autoescape = False
+        return environment
+
+    site.environment = unescaped
+    try:
+        escaping_off = _work / "break-escaping"
+        site.build(collection_path, escaping_off, _hostile_settings())
+    finally:
+        site.environment = unbroken
+    found = []
+    if not any(problem.startswith(f"broken: values/{HOSTILE_NAME}/index.html ") for problem in _hostile_problems("broken", escaping_off, hostile)):
+        found.append(f"hostile_text's check does not report values/{HOSTILE_NAME}/index.html, built with autoescaping off")
+    fixture = _fixture_site()
+    for check, where, old, new, problems_in in (
+        ("relative_links", "index.html", 'href="values/index/', 'href="/values/index/', _relative_link_problems),
+        ("claim_wording", "values/index/index.html", '<h1 id="name">', '<p class="badge">Verified ✓</p>\n<h1 id="name">', _badge_problems),
+        ("csp_present", "values/search/index.html", POLICY_ELEMENT, "", _csp_problems),
+    ):
+        broken = _broken_copy(fixture, f"break-{check}", where, old, new)
+        if broken is None:
+            found.append(f"{check}: {where} does not hold {old!r}, so it could not be broken on purpose")
+        elif not any(problem.startswith(f"broken: {where} ") for problem in problems_in("broken", broken)):
+            found.append(f"{check}'s check does not report {where}, broken on purpose")
     return found
 
 
@@ -1228,6 +1686,11 @@ TESTS = [
     relative_links,
     footer,
     chatbot_link,
+    filter_keys,
+    controls_hidden_without_script,
+    csp_present,
+    hostile_text,
+    deliberate_breaks,
     all_or_nothing,
     page_guards,
     no_built_pages,

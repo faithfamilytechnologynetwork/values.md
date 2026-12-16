@@ -1,11 +1,36 @@
 {% extends "base.html.jinja" %}
 {% block title %}The values.md collection{% endblock %}
+{% block head %}
+<script src="{{ root }}assets/list.js" defer></script>
+{% endblock %}
 {% block main %}
 <h1 id="list">The values.md collection</h1>
 <p>Value systems written to the values.md standard. Each page shows who vouches for a value system and what kind of claim that is, the exact prompt an assistant is given, where your questions would be sent, and how to install it.</p>
+<div id="filters" hidden>
+<p><label for="search">Search names, descriptions, stewards, traditions and tags</label> <input id="search" type="search"></p>
+<p><label for="filter-tradition">Tradition</label> <select id="filter-tradition">
+<option value="">Any tradition</option>
+{% for option in filters.traditions %}
+<option value="{{ option.key }}">{{ option.label }}</option>
+{% endfor %}
+</select></p>
+<p><label for="filter-language">Language</label> <select id="filter-language">
+<option value="">Any language</option>
+{% for option in filters.languages %}
+<option value="{{ option.key }}">{{ option.label }}</option>
+{% endfor %}
+</select></p>
+<p><label for="filter-claim">Kind of claim</label> <select id="filter-claim">
+<option value="">Any kind of claim</option>
+{% for option in filters.claims %}
+<option value="{{ option.key }}">{{ option.label }}</option>
+{% endfor %}
+</select></p>
+</div>
+<p id="no-match" hidden>No value system here matches the search and the filters.</p>
 <ol id="packages">
 {% for package in packages %}
-<li class="package">
+<li class="package" data-search="{{ package.search_text }}" data-tradition="{{ package.tradition_key }}" data-languages="{{ package.language_keys | join(' ') }}" data-claim="{{ package.claim }}">
 <h2 class="name"><a href="{{ package.page }}">{{ package.name }}</a></h2>
 <p class="description">{{ package.description }}</p>
 <p>Steward: <span class="steward">{{ package.steward_name }}</span>. Claim made by the package: <span class="claim">{{ package.claim }}</span>.</p>

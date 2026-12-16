@@ -82,13 +82,13 @@ the rule.
 
 ## The site
 
-`build` writes plain HTML pages and one stylesheet. Nothing else needs to run to view them,
-and they hold every link as a relative address, so the site works from any directory a
-server puts it in.
+`build` writes plain HTML pages, one stylesheet and one script, for the list page's search
+and filters. Nothing else needs to run to view them, and they hold every link as a relative
+address, so the site works from any directory a server puts it in.
 
 - `index.html` is the list of every package, in order of name. Each package's page is
-  `values/<name>/index.html`, and the stylesheet is under `assets/`. Nothing else is at the
-  site's root, so no package name can take the address of the list page.
+  `values/<name>/index.html`, and the stylesheet and the script are under `assets/`. Nothing
+  else is at the site's root, so no package name can take the address of the list page.
 - The site is all of the collection or none of it. The pages are written into a new
   directory beside the output and moved into place only when every page is written, so a
   build that fails leaves nothing behind.
@@ -98,6 +98,34 @@ server puts it in.
 - Links into the repository point at `values/<name>` on the branch named in the settings,
   whatever directory the site was built from, because the site describes the collection in
   `values/`. Each segment of a path is URL-encoded.
+- Every page carries a content security policy in a `meta` element, before anything it
+  loads: `default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self';
+  base-uri 'none'; form-action 'none'`. A page loads only the site's own stylesheet, and the
+  list page the site's own script.
+- Package text reaches an attribute in only two ways. A link's `href` holds the steward's
+  address, which the standard holds to an `https` address with no space or quote, or a
+  link into the repository, whose path is URL-encoded. A list item's `data-search` and
+  `data-tradition`, and the value of a choice in the tradition filter, hold the keys
+  below; the script only reads them as strings to compare. Every attribute is escaped.
+
+The list page's search and filters:
+
+- Every key is made when the site is built. The script compares them and hides or shows
+  each list item, and does nothing else. The search box and the filters are delivered
+  hidden and the script shows them, so without scripts the whole list is there and no
+  control does nothing.
+- Keys are folded: the letters A to Z go to lower case and nothing else changes, as the
+  standard's checker compares section names.
+- The search text of a package is its name, description, steward, tradition and tags,
+  folded, one to a line. A search keeps a package when its search text holds what the
+  visitor typed, folded the same way and with space around it dropped. A search box drops a
+  newline from what is typed, so one search never runs from one part into the next.
+- Packages are grouped by the first item of `tradition`, folded. A package with no
+  tradition is in no group. Languages are compared as whole tags, folded, so `en` and
+  `en-GB` are two choices and `en-GB` and `EN-gb` are one.
+- A tradition or a language is labelled as the first package that has it, in order of name,
+  spells it. The choices are in order of their folded spelling, and the kinds of claim are
+  those some package makes, in the standard's order.
 
 How a page reads a package:
 

@@ -1,5 +1,5 @@
 {
-  "note": "Written by hand, not taken from the program's output. The expected pages of the collection in site/, built with the collection's own settings changed as below. Each package gives the wording key of its claim (individual, organization, official, or example for one of the standard's examples) and the facts its page must state. The links point at a made-up repository, so that they come from the settings and from nothing else.",
+  "note": "Written by hand, not taken from the program's output. The expected pages of the collection in site/, built with the collection's own settings changed as below. Each package gives the wording key of its claim (individual, organization, official, or example for one of the standard's examples) and the facts its page must state. The filters and the searches give what the list page's search and filters must keep. The links point at a made-up repository, so that they come from the settings and from nothing else.",
   "examples": ["example-official"],
   "settings": {
     "repository_url": "https://code.example.org/collection",
@@ -14,7 +14,69 @@
     "standard": "https://code.example.org/collection/blob/trunk/spec/specification.md",
     "contributing": "https://code.example.org/collection/blob/trunk/CONTRIBUTING.md"
   },
+  "filters": {
+    "note": "Each filter's choices, in order, with the label shown and the packages each keeps, in order of name. adab-circle and zakat-notes spell their first tradition Islam and islam, and their language tag en-GB and EN-gb: each pair is one choice, labelled as adab-circle, first by name, spells it. en keeps neither, because a tag is compared whole.",
+    "tradition": [
+      {"label": "Buddhism", "members": ["search"]},
+      {"label": "Islam", "members": ["adab-circle", "zakat-notes"]},
+      {"label": "Stoicism", "members": ["index"]},
+      {"label": "Testing", "members": ["community-organization", "council-official"]}
+    ],
+    "language": [
+      {"label": "ar", "members": ["adab-circle"]},
+      {"label": "en", "members": ["community-organization", "council-official", "index", "search"]},
+      {"label": "en-GB", "members": ["adab-circle", "zakat-notes"]},
+      {"label": "fr", "members": ["community-organization"]},
+      {"label": "ja", "members": ["search"]},
+      {"label": "ur", "members": ["zakat-notes"]}
+    ],
+    "claim": [
+      {"label": "individual", "members": ["adab-circle", "index", "readme-only", "search"]},
+      {"label": "organization", "members": ["community-organization", "zakat-notes"]},
+      {"label": "official", "members": ["council-official", "example-official"]}
+    ]
+  },
+  "searches": {
+    "note": "What a visitor types, and the packages left in the list, in order of name. Each query finds a package by one part of its search text: a name, a description, a steward, a later item of a tradition, or a tag that the list does not show. Case is ignored for A to Z, and space around a query is dropped.",
+    "queries": [
+      {"query": "council-official", "members": ["council-official"]},
+      {"query": "four declared models", "members": ["community-organization"]},
+      {"query": "test package named", "members": ["index", "search"]},
+      {"query": "giving circle", "members": ["zakat-notes"]},
+      {"query": "ZEN", "members": ["search"]},
+      {"query": "Islam", "members": ["adab-circle", "zakat-notes"]},
+      {"query": "conduct", "members": ["adab-circle"]},
+      {"query": "  sunni  ", "members": ["adab-circle"]},
+      {"query": " ", "members": ["adab-circle", "community-organization", "council-official", "example-official", "index", "readme-only", "search", "zakat-notes"]},
+      {"query": "nothing has this", "members": []}
+    ]
+  },
   "packages": {
+    "adab-circle": {
+      "note": "For the filters: its first tradition is Islam and its languages ar and en-GB. One person's statement in a VALUES.md alone.",
+      "description": "A test package for the filters. One person's notes on good manners, in Arabic and British English.",
+      "steward": "Dina Example",
+      "claim": "individual",
+      "wording": "individual",
+      "steward_link": null,
+      "steward_address": null,
+      "tradition": "Islam, Sunni",
+      "languages": "ar, en-GB",
+      "marks": [],
+      "details": [["Version", "1.0.0"], ["Licence", "CC-BY-4.0"], ["Tradition", "Islam, Sunni"], ["Languages", "ar, en-GB"], ["Tags", "manners, conduct"]],
+      "core": null,
+      "servers": [],
+      "skills": [],
+      "texts": [],
+      "models": [],
+      "claude_code": "single-file",
+      "links": {
+        "folder": "https://code.example.org/collection/tree/trunk/values/adab-circle",
+        "file": "https://code.example.org/collection/blob/trunk/values/adab-circle/VALUES.md",
+        "history": "https://code.example.org/collection/commits/trunk/values/adab-circle",
+        "readme": null
+      }
+    },
     "community-organization": {
       "note": "An organization's own statement, two remote servers given out of order, a README, and four models: prompt required, optional and omit, and one with no prompt, context window or description.",
       "description": "A test package for the site's pages. A community organization's own statement, with two remote servers and four declared models.",
@@ -174,6 +236,31 @@
         "folder": "https://code.example.org/collection/tree/trunk/values/search",
         "file": "https://code.example.org/collection/blob/trunk/values/search/VALUES.md",
         "history": "https://code.example.org/collection/commits/trunk/values/search",
+        "readme": null
+      }
+    },
+    "zakat-notes": {
+      "note": "For the filters: its first tradition is islam, in lower case, and its languages EN-gb and ur. An organization's statement in a VALUES.md alone.",
+      "description": "A test package for the filters. An organization's notes on giving, in English and Urdu, whose tradition is spelled in lower case.",
+      "steward": "The Giving Circle",
+      "claim": "organization",
+      "wording": "organization",
+      "steward_link": "https://giving.example.org/notes",
+      "steward_address": null,
+      "tradition": "islam",
+      "languages": "EN-gb, ur",
+      "marks": [],
+      "details": [["Version", "0.3.0"], ["Licence", "CC-BY-SA-4.0"], ["Tradition", "islam"], ["Languages", "EN-gb, ur"], ["Tags", "giving"]],
+      "core": null,
+      "servers": [],
+      "skills": [],
+      "texts": [],
+      "models": [],
+      "claude_code": "single-file",
+      "links": {
+        "folder": "https://code.example.org/collection/tree/trunk/values/zakat-notes",
+        "file": "https://code.example.org/collection/blob/trunk/values/zakat-notes/VALUES.md",
+        "history": "https://code.example.org/collection/commits/trunk/values/zakat-notes",
         "readme": null
       }
     }

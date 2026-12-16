@@ -31,6 +31,11 @@ a {
   color: var(--link);
 }
 
+/* Hidden stays hidden, whatever display a rule below gives an element. */
+[hidden] {
+  display: none !important;
+}
+
 header {
   padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--rule);
@@ -83,6 +88,35 @@ dt {
 
 dd {
   margin: 0;
+}
+
+#filters {
+  margin: 1rem 0;
+  padding: 0.25rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+}
+
+#filters p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  margin: 0.5rem 0;
+}
+
+#filters label {
+  min-width: 8rem;
+  color: var(--muted);
+}
+
+#search {
+  flex: 1 1 14rem;
+}
+
+#filters input,
+#filters select {
+  font: inherit;
 }
 
 #packages {

@@ -24,7 +24,7 @@ from values_browser.settings import Settings
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-ASSETS = ("site.css",)
+ASSETS = ("site.css", "list.js")
 LIST_PAGE = "index.html"
 
 
@@ -75,7 +75,7 @@ def _write(site: Path, packages: list[page.Package], footer: dict[str, str]) -> 
     (site / "assets").mkdir()
     for asset in ASSETS:
         shutil.copyfile(ASSETS_DIR / asset, site / "assets" / asset)
-    _render(templates, "list.html.jinja", site / LIST_PAGE, root="", footer=footer, packages=packages)
+    _render(templates, "list.html.jinja", site / LIST_PAGE, root="", footer=footer, packages=packages, filters=page.filters(packages))
     for package in packages:
         target = site / package.page
         target.parent.mkdir(parents=True)

@@ -14,6 +14,7 @@ the package and links the site makes.
 from __future__ import annotations
 
 import os
+import string
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
@@ -102,6 +103,19 @@ MARK_SERVER = "connects to a tool"
 MARK_MODEL = "declares a fine-tuned model"
 MARK_EXAMPLE = "example from the standard"
 
+# The list page's search and filters compare keys made here. Each is folded: the letters A to
+# Z go to lower case and nothing else changes, as the checker compares section names. The
+# list page's script folds what a visitor types the same way and compares, and does nothing
+# else.
+FOLD = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+# Between the parts of the search text. A search box drops a newline from what is typed, so a
+# search never runs from one part into the next.
+SEARCH_SEPARATOR = "\n"
+
+
+def fold(text: str) -> str:
+    return text.translate(FOLD)
+
 
 @dataclass(frozen=True)
 class Link:
@@ -160,6 +174,20 @@ class Package:
     try_it: Link | None
     tradition: tuple[str, ...]
     languages: tuple[str, ...]
+    # The search text, folded: the name, the description, the steward, the tradition and the
+    # tags, one to a line.
+    search_text: str
+
+    @property
+    def tradition_key(self) -> str:
+        """The first item of the tradition, folded, which names the package's group; empty
+        for a package with no tradition, which is in no group."""
+        return fold(self.tradition[0]) if self.tradition else ""
+
+    @property
+    def language_keys(self) -> tuple[str, ...]:
+        """Each language tag, folded, once. A tag holds no space, by the standard's pattern."""
+        return tuple(dict.fromkeys(fold(language) for language in self.languages))
 
     @property
     def page(self) -> str:
@@ -249,6 +277,43 @@ def read(folder: Path, report: rules.Report, settings: Settings) -> Package:
         ),
         tradition=tuple(frontmatter.get("tradition", ())),
         languages=tuple(frontmatter.get("languages", ())),
+        search_text=fold(SEARCH_SEPARATOR.join([
+            name, frontmatter["description"], steward["name"],
+            *frontmatter.get("tradition", ()), *frontmatter.get("tags", ()),
+        ])),
+    )
+
+
+@dataclass(frozen=True)
+class Option:
+    key: str
+    label: str
+
+
+@dataclass(frozen=True)
+class Filters:
+    traditions: tuple[Option, ...]
+    languages: tuple[Option, ...]
+    claims: tuple[Option, ...]
+
+
+def filters(packages: list[Package]) -> Filters:
+    """The choices of the list page's three filters, each a key with the label shown for it.
+    A tradition or a language is labelled as the first package that has it, in order of name,
+    spells it, and the choices are in order of key. The kinds of claim are those some package
+    makes, in the standard's order."""
+    traditions: dict[str, str] = {}
+    languages: dict[str, str] = {}
+    for package in sorted(packages, key=lambda package: package.name):
+        if package.tradition:
+            traditions.setdefault(package.tradition_key, package.tradition[0])
+        for language in package.languages:
+            languages.setdefault(fold(language), language)
+    made = {package.claim for package in packages}
+    return Filters(
+        traditions=tuple(Option(key, traditions[key]) for key in sorted(traditions)),
+        languages=tuple(Option(key, languages[key]) for key in sorted(languages)),
+        claims=tuple(Option(claim, claim) for claim in STANDARD_CLAIMS if claim in made),
     )
 
 
