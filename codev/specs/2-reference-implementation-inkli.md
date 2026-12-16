@@ -515,10 +515,10 @@ between the service and misuse. The owner decided this on 2026-12-16.
   stand-in for a tool server. Checks that need the real provider, the real tool or the real
   service are separate, and are run and reported with their dates.
 
-### 12. What waits for a follow-up issue
+### 12. What waits for issue #6
 
-The owner cut the prompt-fade demonstration from this version on 2026-12-16. These move to a
-follow-up issue, with the decisions the earlier drafts of this spec made about them:
+The owner cut the prompt-fade demonstration from this version on 2026-12-16. These move to
+issue #6, with the decisions the earlier drafts of this spec made about them:
 
 - **The prompt-fade arrangement**: four panes for one value system on the same long
   conversation (base model, prompt only, prompt with reinjection, fine-tuned model), including
@@ -760,7 +760,7 @@ decision of 2026-12-16 defers it.
 - Use a declared fine-tuned model when the package has one for the running base model.
 - Make prompt fade visible: the panes should be able to show base model, prompt only, prompt
   with reinjection, and fine-tuned model on the same long conversation. Deferred to the
-  follow-up (part 12).
+  follow-up, issue #6 (part 12).
 
 From the architect's notes on the issue (2026-11-21, with the owner's correction on consent the
 same day). Also fixed, except as the owner's decision of 2026-12-16 defers it.
@@ -769,7 +769,7 @@ same day). Also fixed, except as the owner's decision of 2026-12-16 defers it.
 - This project builds the loader and everything a host does at run time. The Claude Code
   prompt adapter is not part of it. That is issue #5.
 - It tests a value-system prompt on top of the fine-tuned checkpoint, and the wrapper wording
-  on a real model. Deferred to the follow-up (part 12).
+  on a real model. Deferred to the follow-up, issue #6 (part 12).
 - Ansari is reached through its hosted MCP server, as `example-islam` declares it.
 - Consent to a package's tool server is the operator's, given once by deploying the service
   with that package. A visitor is asked nothing. The pane says in one plain line where
@@ -928,7 +928,7 @@ Each of these was open. The first alternative listed is the one adopted in Desir
 - Adopted: at most one. The standard requires a host to support one per conversation and
   allows more. The page compares value systems by putting them side by side, not together.
 - Rejected: several in one pane, with the preamble. It is a second way of using the page that
-  the comparison does not need. It waits for the follow-up with host tests 36 and 40.
+  the comparison does not need. It waits for issue #6 with host tests 36 and 40.
 
 **How the fine-tuned model is offered.**
 
@@ -937,7 +937,7 @@ Each of these was open. The first alternative listed is the one adopted in Desir
   when the visitor adds it.
 - Rejected: offering mode B as well, with a choice of with or without the prompt. No package in
   the collection declares a model that may run with the prompt, and the standard requires
-  neither mode. It waits for the follow-up with host test 32.
+  neither mode. It waits for issue #6 with host test 32.
 
 **What a visitor may bring.**
 
@@ -1118,7 +1118,7 @@ Non-functional:
 | A deployment ends conversations in progress. | High | Low | The visitor is told the service was updated. Nothing is lost that was meant to be kept. |
 | A package merged into `values/` declares a tool server or model that is costly or hostile, and the service runs it for every visitor. | Low | High | Merging it is the operator's consent, so the collection's acceptance policy (issue #3) is where it is decided. On the service's side: no private addresses, no redirects, a daily cap for each server, declared models switchable off, and the limits on spending. |
 | A tool result or a package body tries to instruct the model or the page. | Medium | Medium | Tool results go only where tool results go. Everything from a package, model or tool is displayed as text, and the page runs nothing it did not ship with. |
-| The first version does not show prompt fade, the problem the standard is built around. | High | Medium | The host reinjects as the standard requires, and that is tested against the fixtures. The demonstration and the findings that need it are listed for a follow-up issue (part 12). |
+| The first version does not show prompt fade, the problem the standard is built around. | High | Medium | The host reinjects as the standard requires, and that is tested against the fixtures. The demonstration and the findings that need it are listed for issue #6 (part 12). |
 | The Roman Catholic pane can do little, because its package relies on web search and this host has none. | Medium | Medium | The owner chose no web search on 2026-12-16. The package tells the model to say it cannot search and keep to the basics. |
 | Railway does not deploy on a push, or cuts a response off before a turn ends. | Low | Medium | The plan confirms both first. The service asks nothing particular to Railway, so another platform from the comparison can take its place. |
 | The declared checkpoint cannot be loaded by anyone but its trainer. | Low | Medium | Not something this project can test with the access it has. Reported as not verified. On the service it does not matter, since the service's key can load it. |
@@ -1130,7 +1130,8 @@ Non-functional:
   starting notes in its second, the owner's decision on hosting in its third, and the
   architect's review notes in its fourth and fifth. The owner's decision of 2026-12-16 was
   relayed by the architect. Issue #1 (the standard), issue #3 (the collection and its browser)
-  and issue #5 (the Claude Code prompt adapter).
+  issue #5 (the Claude Code prompt adapter) and issue #6 (the prompt-fade demonstration and what
+  else waits for it).
 - The standard's approved spec: `codev/specs/1-values-md-standard-v0-1-the-va.md`. Parts 3 to
   11, and host tests 31 to 40.
 - The standard's files on `main`: `spec/specification.md` (parts 4 to 7, 10, 14 and 15),
