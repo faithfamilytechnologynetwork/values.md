@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 
 import pytest
@@ -10,7 +11,7 @@ from values_checker import rules
 
 from values_host import collection, pane
 from values_host.collection import INVALID, UNSUPPORTED_VERSION, VALID
-from values_host.settings import Settings
+from values_host.settings import REPOSITORY, Settings
 
 PACKAGE_FIXTURES = [entry for entry in fixture_entries() if entry["scope"] in ("file", "folder")]
 COLLECTION_FIXTURES = [entry for entry in fixture_entries() if entry["scope"] == "collection"]
@@ -103,18 +104,18 @@ def _islam(settings: Settings) -> collection.Package:
 
 
 def test_a_model_declared_for_the_hosts_own_model_is_offered():
-    declared = _islam(Settings()).declared_models
+    declared = _islam(Settings()).offered_models
     assert [model.address for model in declared] == [ISLAM_ADDRESS]
     assert declared[0].prompt == "omit"
     assert declared[0].context_window == 65_536
 
 
 def test_a_model_declared_for_another_base_is_not_offered():
-    assert _islam(Settings(model="someone/another-model")).declared_models == ()
+    assert _islam(Settings(model="someone/another-model")).offered_models == ()
 
 
 def test_no_declared_model_is_offered_when_the_operator_switches_them_off():
-    assert _islam(Settings(declared_models=False)).declared_models == ()
+    assert _islam(Settings(declared_models=False)).offered_models == ()
 
 
 def _declaring(tmp_path, prompt_line: str) -> collection.Package:
@@ -137,11 +138,25 @@ def _declaring(tmp_path, prompt_line: str) -> collection.Package:
 
 @pytest.mark.parametrize("prompt_line", ["    prompt: required\n", ""], ids=["required", "absent"])
 def test_a_model_that_needs_the_prompt_is_never_offered(tmp_path, prompt_line):
-    assert _declaring(tmp_path, prompt_line).declared_models == ()
+    assert _declaring(tmp_path, prompt_line).offered_models == ()
+
+
+def test_every_declared_model_is_kept_as_declared_offered_or_not(tmp_path):
+    first, second = _declaring(tmp_path, "").models
+    assert (first.provider, first.prompt, first.adapter) == ("tinker", None, "tinker://run/sampler_weights/final")
+    assert (second.provider, second.prompt, second.adapter) == ("another-provider", "omit", "elsewhere://weights")
+
+
+def test_the_defaults_are_the_ones_the_schema_states():
+    schema = json.loads((REPOSITORY / "spec" / "schema" / "values.schema.json").read_text(encoding="utf-8"))
+    reinject = schema["properties"]["persistence"]["properties"]["reinject"]["properties"]
+    model = schema["properties"]["models"]["items"]["properties"]
+    assert reinject["every-tokens"]["description"] == f"Default {collection.DEFAULT_INTERVAL}."
+    assert model["prompt"]["description"] == f'Default "{collection.DEFAULT_PROMPT}".'
 
 
 @pytest.mark.parametrize("prompt", ["optional", "omit"])
 def test_a_model_that_may_run_without_the_prompt_is_offered(tmp_path, prompt):
-    (declared,) = _declaring(tmp_path, f"    prompt: {prompt}\n").declared_models
+    (declared,) = _declaring(tmp_path, f"    prompt: {prompt}\n").offered_models
     assert declared.address == "thinkingmachines/Inkling-2-Small;tinker://run/sampler_weights/final"
     assert declared.context_window is None

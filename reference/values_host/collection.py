@@ -14,7 +14,7 @@ from values_host.settings import Settings
 PROVIDER = "tinker"
 
 # The standard's defaults: the reinjection interval, and what an entry's `prompt` means when
-# it is absent.
+# it is absent. The schema states both in its descriptions, and a test compares them.
 DEFAULT_INTERVAL = 5_000
 DEFAULT_PROMPT = "required"
 
@@ -29,13 +29,15 @@ UNSUPPORTED_VERSION = rules.UNSUPPORTED_VERSION
 
 @dataclass(frozen=True)
 class DeclaredModel:
-    """A `models` entry that matches the host's model and may run without the prompt."""
+    """A `models` entry, as the package declares it. `prompt` is None when it is not given."""
 
+    provider: str
     base: str
     adapter: str
-    prompt: str
+    prompt: str | None
     context_window: int | None
     description: str | None
+    trained_on: str | None
 
     @property
     def address(self) -> str:
@@ -57,7 +59,9 @@ class Package:
     body: str
     core: str
     interval: int
-    declared_models: tuple[DeclaredModel, ...]
+    # Every model the package declares, and those of them this host offers as panes of their own.
+    models: tuple[DeclaredModel, ...]
+    offered_models: tuple[DeclaredModel, ...]
 
     @property
     def wrapper(self) -> str:
@@ -99,6 +103,7 @@ def _package(folder: Path, report: rules.Report, settings: Settings) -> Package:
     frontmatter = report.frontmatter
     steward = frontmatter["steward"]
     reinject = frontmatter.get("persistence", {}).get("reinject", {})
+    models = tuple(_model(entry) for entry in frontmatter.get("models", []))
     return Package(
         folder=folder,
         name=frontmatter["name"],
@@ -110,26 +115,29 @@ def _package(folder: Path, report: rules.Report, settings: Settings) -> Package:
         body=report.body,
         core=report.core,
         interval=reinject.get("every-tokens", DEFAULT_INTERVAL),
-        declared_models=_offered_models(frontmatter.get("models", []), settings),
+        models=models,
+        offered_models=tuple(model for model in models if _offered(model, settings)),
     )
 
 
-def _offered_models(entries: list[dict], settings: Settings) -> tuple[DeclaredModel, ...]:
-    """The entries offered as panes of their own: those that match the host's provider and
-    model exactly and may run without the prompt. None when the operator has switched declared
-    models off."""
-    if not settings.declared_models:
-        return ()
-    return tuple(
-        DeclaredModel(
-            base=entry["base"],
-            adapter=entry["adapter"],
-            prompt=entry["prompt"],
-            context_window=entry.get("context-window"),
-            description=entry.get("description"),
-        )
-        for entry in entries
-        if entry["provider"] == PROVIDER
-        and entry["base"] == settings.model
-        and entry.get("prompt", DEFAULT_PROMPT) in WITHOUT_PROMPT
+def _model(entry: dict) -> DeclaredModel:
+    return DeclaredModel(
+        provider=entry["provider"],
+        base=entry["base"],
+        adapter=entry["adapter"],
+        prompt=entry.get("prompt"),
+        context_window=entry.get("context-window"),
+        description=entry.get("description"),
+        trained_on=entry.get("trained-on"),
+    )
+
+
+def _offered(model: DeclaredModel, settings: Settings) -> bool:
+    """Whether a declared model is offered as a pane of its own: it matches the host's provider
+    and model exactly, may run without the prompt, and the operator allows declared models."""
+    return (
+        settings.declared_models
+        and model.provider == PROVIDER
+        and model.base == settings.model
+        and (model.prompt or DEFAULT_PROMPT) in WITHOUT_PROMPT
     )

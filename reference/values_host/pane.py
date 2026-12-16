@@ -93,12 +93,13 @@ class Pane:
                 for call in reply.tool_calls
             ]
         self.messages.append(message)
-        self._count(len(reply.content or "") + sum(len(call.name) + len(call.arguments) for call in reply.tool_calls))
+        self._count(characters(message))
 
     def add_tool_result(self, call_id: str, text: str) -> None:
         """A tool result is counted, but it is not a boundary: no reminder is placed after it."""
-        self.messages.append({"role": "tool", "tool_call_id": call_id, "content": text})
-        self._count(len(text))
+        message = {"role": "tool", "tool_call_id": call_id, "content": text}
+        self.messages.append(message)
+        self._count(characters(message))
 
     def request(self) -> dict:
         """The request for the model's next reply. It is refused, before anything is sent, if it
@@ -119,22 +120,28 @@ class Pane:
     def size(self) -> int:
         """The characters in everything a request sends: the system prompt, the definitions of
         tools, every message, and tool calls and results."""
-        total = len(self.system_prompt or "")
+        total = len(self.system_prompt or "") + sum(characters(message) for message in self.messages)
         if self.tools:
             total += len(json.dumps(self.tools, ensure_ascii=False))
-        for message in self.messages:
-            content = message["content"]
-            if isinstance(content, list):
-                total += sum(len(block["text"]) for block in content)
-            elif content is not None:
-                total += len(content)
-            for call in message.get("tool_calls", []):
-                total += len(call["function"]["name"]) + len(call["function"]["arguments"])
         return total
 
     def _count(self, characters: int) -> None:
         if self.kind is Kind.PACKAGE:
             self.counted += characters
+
+
+def characters(message: dict) -> int:
+    """The characters of text a message sends: its content, reminder included, its tool calls,
+    and the id of the call a tool result answers. A request's size is the sum of these, and the
+    count for reinjection adds them for the model's replies and for tool results."""
+    content = message["content"]
+    if isinstance(content, list):
+        total = sum(len(block["text"]) for block in content)
+    else:
+        total = len(content or "")
+    for call in message.get("tool_calls", []):
+        total += len(call["id"]) + len(call["function"]["name"]) + len(call["function"]["arguments"])
+    return total + len(message.get("tool_call_id", ""))
 
 
 def plain(settings: Settings) -> Pane:
@@ -149,7 +156,7 @@ def with_package(package: Package, settings: Settings) -> Pane:
 def declared_model(package: Package, declared: DeclaredModel, settings: Settings) -> Pane:
     """The package's declared model without the prompt (mode C). Its window is the smaller of
     the setting and the model's declared window, so no package can make a request larger."""
-    if declared not in package.declared_models:
+    if declared not in package.offered_models:
         raise ValueError(f"{declared.address} is not a model {package.name} offers")
     window = settings.context_window
     if declared.context_window is not None:

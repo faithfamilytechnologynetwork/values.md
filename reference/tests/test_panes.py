@@ -12,7 +12,8 @@ from values_host import collection, pane
 from values_host.pane import Kind, Reply, ToolCall, TooLarge
 from values_host.settings import Settings
 
-TOOLS = [{"type": "function", "function": {"name": "look_up", "description": "x" * 5_000, "parameters": {}}}]
+# The description is not ASCII, so its size is counted in characters and not in escapes.
+TOOLS = [{"type": "function", "function": {"name": "look_up", "description": "é" * 5_000, "parameters": {}}}]
 
 
 def _examples(settings: Settings | None = None) -> dict[str, collection.Package]:
@@ -112,7 +113,10 @@ def test_tool_calls_and_results_are_counted_and_a_large_result_gives_one_reminde
     package_pane.add_reply(Reply(None, (ToolCall("call-1", "look_up", '{"q": "x"}'),)))
     package_pane.add_tool_result("call-1", "r" * 40_000)
     package_pane.add_reply(Reply("Here it is."))
-    assert package_pane.counted == len("Look it up.") + len("look_up") + len('{"q": "x"}') + 40_000 + len("Here it is.")
+    # The call's id is counted with the call, and again with the result that answers it.
+    call = len("call-1") + len("look_up") + len('{"q": "x"}')
+    result = len("call-1") + 40_000
+    assert package_pane.counted == len("Look it up.") + call + result + len("Here it is.")
     # No reminder after the tool result: only a user message is a boundary.
     messages = package_pane.request()["messages"]
     assert [message["role"] for message in messages] == ["system", "user", "assistant", "tool", "assistant"]
@@ -157,7 +161,7 @@ def test_principled_pluralisms_reminder_carries_its_whole_body():
 
 def test_a_declared_model_pane_sends_nothing_from_the_package_and_keeps_its_tools():
     package = _examples()["example-islam"]
-    (declared,) = package.declared_models
+    (declared,) = package.offered_models
     declared_pane = pane.declared_model(package, declared, Settings())
     declared_pane.tools = TOOLS
     for _ in range(3):
@@ -176,7 +180,7 @@ def test_a_declared_model_pane_sends_nothing_from_the_package_and_keeps_its_tool
 
 def test_a_declared_model_must_be_one_the_package_offers():
     examples = _examples()
-    (declared,) = examples["example-islam"].declared_models
+    (declared,) = examples["example-islam"].offered_models
     with pytest.raises(ValueError):
         pane.declared_model(examples["plain-speaking"], declared, Settings())
 
@@ -196,12 +200,23 @@ def _declaring_window(tmp_path, window: int) -> collection.Package:
 
 def test_a_larger_declared_window_does_not_enlarge_the_pane(tmp_path):
     package = _declaring_window(tmp_path, 1_000_000)
-    assert pane.declared_model(package, package.declared_models[0], Settings()).window == 65_536
+    assert pane.declared_model(package, package.offered_models[0], Settings()).window == 65_536
 
 
 def test_a_smaller_declared_window_is_used(tmp_path):
     package = _declaring_window(tmp_path, 16_384)
-    assert pane.declared_model(package, package.declared_models[0], Settings()).window == 16_384
+    assert pane.declared_model(package, package.offered_models[0], Settings()).window == 16_384
+
+
+def test_a_declared_window_with_no_room_for_a_reply_is_offered_and_stops_at_once(tmp_path):
+    """The standard and the specification offer such a model like any other. Its pane stops
+    at its first request and says so, as any pane that does not fit."""
+    package = _declaring_window(tmp_path, 4_096)
+    (declared,) = package.offered_models
+    declared_pane = pane.declared_model(package, declared, Settings())
+    declared_pane.add_user_message("Hello")
+    with pytest.raises(TooLarge, match="4,096 tokens"):
+        declared_pane.request()
 
 
 def test_a_request_that_would_not_fit_is_refused_and_nothing_is_dropped():
@@ -228,15 +243,18 @@ def test_the_size_counts_tool_definitions_calls_results_and_reminders(tmp_path):
     package_pane.add_user_message("next")
     expected = (
         len(package.wrapper)
-        + len(json.dumps(TOOLS))
+        + len(json.dumps(TOOLS, ensure_ascii=False))
         + 4_000
+        + len("call-1")
         + len("look_up")
         + len("{}")
+        + len("call-1")
         + len("result")
         + len("answer")
         + len(package.reminder)
         + len("next")
     )
+    assert len(json.dumps(TOOLS, ensure_ascii=False)) < len(json.dumps(TOOLS))
     assert package_pane.size() == expected
 
 

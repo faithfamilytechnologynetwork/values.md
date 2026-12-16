@@ -338,3 +338,13 @@ deliberate breaks each made a test fail: the reminder rule, the window rule and 
 One change from the plan: the command line's first command is `offers`, which lists what the
 collection offers. `serve` comes with the web front in phase 5, so there is no command that
 does nothing yet.
+
+Phase 1 review: Codex asked for changes and Claude approved; Gemini's quota was used up.
+- Taken: every setting the spec names is now in `settings.py`, with tests. A request's size
+  counts tool-call ids. Every declared model is kept beside the offered ones. The tests were
+  tightened.
+- Not taken: dependencies and `serve` come with the phases that use them. A package the
+  checker cannot judge stops the listing; CI keeps such a package off `main`. A declared
+  window with no room for a reply is offered, and its pane stops at once. That is pinned by a
+  test.
+341 tests pass, and two more deliberate breaks were caught.

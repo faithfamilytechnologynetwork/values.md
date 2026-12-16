@@ -23,7 +23,7 @@ def offers() -> None:
     for item in collection.read(settings):
         if item.package is not None:
             typer.echo(f"{item.folder}: can be activated")
-            for declared in item.package.declared_models:
+            for declared in item.package.offered_models:
                 typer.echo(f"  declared model, without the prompt: {declared.address}")
         elif item.outcome == collection.INVALID:
             typer.echo(f"{item.folder}: refused, breaks {', '.join(item.rules)}")

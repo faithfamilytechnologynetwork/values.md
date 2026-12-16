@@ -1,2 +1,4 @@
 __pycache__/
 .pytest_cache/
+# The default data directory, for the day's totals when run locally.
+data/

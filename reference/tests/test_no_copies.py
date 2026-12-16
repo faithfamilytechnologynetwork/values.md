@@ -39,10 +39,11 @@ def protected_lines() -> set[str]:
 
 
 def copies_in(files: list[Path], protected: set[str]) -> list[str]:
+    """Files are searched as bytes, so a file that is not text is searched too."""
     found = []
     for path in files:
-        text = path.read_text(encoding="utf-8")
-        found += [f"{path}: {line[:50]}..." for line in protected if line in text]
+        content = path.read_bytes()
+        found += [f"{path}: {line[:50]}..." for line in protected if line.encode("utf-8") in content]
     return found
 
 
@@ -68,8 +69,12 @@ def test_reference_holds_no_copy_of_a_package_schema_or_normative_text():
 def test_a_copy_would_be_found(tmp_path):
     protected = protected_lines()
     assert len(protected) > 50
-    planted = tmp_path / "planted.py"
-    islam_line = next(line for line in protected if "Ansari tool" in line)
-    wrapper_line = next(line for line in protected if line.startswith("1. When a question touches"))
-    planted.write_text(f'TEXT = """{islam_line}\n{wrapper_line}"""\n', encoding="utf-8")
+    planted = tmp_path / "planted.bin"
+    # One line of the wrapper and one of example-islam's body. If either text changes, pick
+    # another line of it here.
+    wrapper_line = next((line for line in protected if line.startswith("1. When a question touches")), None)
+    body_line = next((line for line in protected if "Ansari tool" in line), None)
+    assert wrapper_line is not None, "the wrapper has no line starting '1. When a question touches'"
+    assert body_line is not None, "example-islam's body has no line naming the Ansari tool"
+    planted.write_bytes(b"\xfd\x00" + wrapper_line.encode("utf-8") + b"\xfe" + body_line.encode("utf-8"))
     assert len(copies_in([planted], protected)) == 2
