@@ -5,10 +5,10 @@ phase: implement
 plan_phases:
   - id: phase_1
     title: 'Panes: the collection and what each pane sends'
-    status: in_progress
+    status: complete
   - id: phase_2
     title: Turns with the model
-    status: pending
+    status: in_progress
   - id: phase_3
     title: Tools
     status: pending
@@ -21,7 +21,7 @@ plan_phases:
   - id: phase_6
     title: Deployment, documentation and checks
     status: pending
-current_plan_phase: phase_1
+current_plan_phase: phase_2
 gates:
   spec-approval:
     status: approved
@@ -36,8 +36,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 2
-build_complete: true
+iteration: 1
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_1
@@ -57,4 +57,7 @@ history:
         file: >-
           /Users/mwk/Development/faithfamilytechnologynetwork/values.md/.builders/spir-2/codev/projects/2-reference-implementation-inkli/2-phase_1-iter1-claude.txt
 started_at: '2026-11-21T03:08:34.425Z'
-updated_at: '2026-12-16T22:22:51.027Z'
+updated_at: '2026-12-16T22:28:55.085Z'
+context_refreshes:
+  - boundary: plan-phase:phase_2
+    offered_at: '2026-12-16T22:28:54.967Z'
