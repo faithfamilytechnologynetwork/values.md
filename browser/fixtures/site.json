@@ -1,0 +1,181 @@
+{
+  "note": "Written by hand, not taken from the program's output. The expected pages of the collection in site/, built with the collection's own settings changed as below. Each package gives the wording key of its claim (individual, organization, official, or example for one of the standard's examples) and the facts its page must state. The links point at a made-up repository, so that they come from the settings and from nothing else.",
+  "examples": ["example-official"],
+  "settings": {
+    "repository_url": "https://code.example.org/collection",
+    "branch": "trunk",
+    "repository": "someone/collection",
+    "marketplace_name": "test-marketplace",
+    "chatbot_link": "",
+    "claude_code_single_file": "not-tried"
+  },
+  "footer": {
+    "policy": "https://code.example.org/collection/blob/trunk/POLICY.md",
+    "standard": "https://code.example.org/collection/blob/trunk/spec/specification.md",
+    "contributing": "https://code.example.org/collection/blob/trunk/CONTRIBUTING.md"
+  },
+  "packages": {
+    "community-organization": {
+      "note": "An organization's own statement, two remote servers given out of order, a README, and four models: prompt required, optional and omit, and one with no prompt, context window or description.",
+      "description": "A test package for the site's pages. A community organization's own statement, with two remote servers and four declared models.",
+      "steward": "The Test Community",
+      "claim": "organization",
+      "wording": "organization",
+      "steward_link": "https://community.example.org/values",
+      "steward_address": null,
+      "tradition": "Testing, Organized",
+      "languages": "en, fr",
+      "marks": ["connects to a tool", "declares a fine-tuned model"],
+      "details": [["Version", "1.2.0"], ["Licence", "Apache-2.0"], ["Tradition", "Testing, Organized"], ["Languages", "en, fr"], ["Tags", "tools, models"]],
+      "core": null,
+      "servers": [["archive", "https://archive.example.org/sse"], ["library", "https://library.example.org/mcp"]],
+      "skills": [],
+      "texts": [],
+      "models": [
+        {"fields": {"Provider": "tinker", "Base model": "base-model/one", "Adapter": "tinker://run-one/sampler_weights/final", "Context window": "32,768 tokens", "Description": "Trained with this prompt in context."},
+         "prompt": "required", "meaning": "required"},
+        {"fields": {"Provider": "tinker", "Base model": "base-model/two", "Adapter": "tinker://run-two/sampler_weights/final", "Context window": "8,192 tokens", "Description": "Trained to work with this prompt or without it."},
+         "prompt": "optional", "meaning": "optional"},
+        {"fields": {"Provider": "tinker", "Base model": "base-model/three", "Adapter": "tinker://run-three/sampler_weights/final", "Context window": "1,048,576 tokens", "Description": "Trained to stand on its own."},
+         "prompt": "omit", "meaning": "omit"},
+        {"fields": {"Provider": "other-provider", "Base model": "base-model/four", "Adapter": "other://four"},
+         "prompt": "not given, so required, the standard's default", "meaning": "required"}
+      ],
+      "claude_code": "commands",
+      "links": {
+        "folder": "https://code.example.org/collection/tree/trunk/values/community-organization",
+        "file": "https://code.example.org/collection/blob/trunk/values/community-organization/VALUES.md",
+        "history": "https://code.example.org/collection/commits/trunk/values/community-organization",
+        "readme": "https://code.example.org/collection/blob/trunk/values/community-organization/README.md"
+      }
+    },
+    "council-official": {
+      "note": "An official claim, a skill, two bundled texts, one in a subfolder with a space, a hash and brackets in its name, a README, and a core section named Essentials.",
+      "description": "A test package for the site's pages. A council's official statement of its own rules, with a skill, bundled texts and a core section of its own name.",
+      "steward": "The Test Council",
+      "claim": "official",
+      "wording": "official",
+      "steward_link": "https://council.example.org/statement",
+      "steward_address": null,
+      "tradition": "Testing",
+      "languages": "en",
+      "marks": [],
+      "details": [["Version", "2.0.0"], ["Licence", "CC-BY-ND-4.0"], ["Authors", "First Author, Second Author"], ["Tradition", "Testing"], ["Languages", "en"]],
+      "core": "Essentials",
+      "servers": [],
+      "skills": [["daily-practice", "Suggests one practice for the day, taken from the council's rules.", "skills/daily-practice/SKILL.md", "https://code.example.org/collection/blob/trunk/values/council-official/skills/daily-practice/SKILL.md"]],
+      "texts": [
+        ["references/creed.md", "https://code.example.org/collection/blob/trunk/values/council-official/references/creed.md"],
+        ["references/notes/reading #1 (first).md", "https://code.example.org/collection/blob/trunk/values/council-official/references/notes/reading%20%231%20%28first%29.md"]
+      ],
+      "models": [],
+      "claude_code": "commands",
+      "links": {
+        "folder": "https://code.example.org/collection/tree/trunk/values/council-official",
+        "file": "https://code.example.org/collection/blob/trunk/values/council-official/VALUES.md",
+        "history": "https://code.example.org/collection/commits/trunk/values/council-official",
+        "readme": "https://code.example.org/collection/blob/trunk/values/council-official/README.md"
+      }
+    },
+    "example-official": {
+      "note": "On the test list of examples, with neither version nor license. Its official claim takes the examples wording, and its steward's address is shown as text.",
+      "description": "A test package on the test list of examples. Its official claim is shown with the examples wording.",
+      "steward": "The Example Body",
+      "claim": "official",
+      "wording": "example",
+      "steward_link": null,
+      "steward_address": "https://body.example.org/statement",
+      "tradition": null,
+      "languages": null,
+      "marks": ["example from the standard"],
+      "details": [],
+      "core": null,
+      "servers": [],
+      "skills": [],
+      "texts": [],
+      "models": [],
+      "claude_code": "single-file",
+      "links": {
+        "folder": "https://code.example.org/collection/tree/trunk/values/example-official",
+        "file": "https://code.example.org/collection/blob/trunk/values/example-official/VALUES.md",
+        "history": "https://code.example.org/collection/commits/trunk/values/example-official",
+        "readme": null
+      }
+    },
+    "index": {
+      "note": "Named index. A VALUES.md alone, whose whole body is its core.",
+      "description": "A test package named index, which must get its own page and leave the list page alone. One person's statement, in a VALUES.md alone.",
+      "steward": "Ben Example",
+      "claim": "individual",
+      "wording": "individual",
+      "steward_link": null,
+      "steward_address": null,
+      "tradition": "Stoicism",
+      "languages": "en",
+      "marks": [],
+      "details": [["Version", "1.0.0"], ["Licence", "CC0-1.0"], ["Tradition", "Stoicism"], ["Languages", "en"]],
+      "core": null,
+      "servers": [],
+      "skills": [],
+      "texts": [],
+      "models": [],
+      "claude_code": "single-file",
+      "links": {
+        "folder": "https://code.example.org/collection/tree/trunk/values/index",
+        "file": "https://code.example.org/collection/blob/trunk/values/index/VALUES.md",
+        "history": "https://code.example.org/collection/commits/trunk/values/index",
+        "readme": null
+      }
+    },
+    "readme-only": {
+      "note": "A README and a .mcp.json that declares no server, and no skill: nothing Claude Code reads.",
+      "description": "A test package with a README and an empty list of servers, and so nothing Claude Code reads.",
+      "steward": "Cy Example",
+      "claim": "individual",
+      "wording": "individual",
+      "steward_link": null,
+      "steward_address": null,
+      "tradition": null,
+      "languages": null,
+      "marks": [],
+      "details": [["Version", "0.1.0"], ["Licence", "CC-BY-4.0"]],
+      "core": null,
+      "servers": [],
+      "skills": [],
+      "texts": [],
+      "models": [],
+      "claude_code": "single-file",
+      "links": {
+        "folder": "https://code.example.org/collection/tree/trunk/values/readme-only",
+        "file": "https://code.example.org/collection/blob/trunk/values/readme-only/VALUES.md",
+        "history": "https://code.example.org/collection/commits/trunk/values/readme-only",
+        "readme": "https://code.example.org/collection/blob/trunk/values/readme-only/README.md"
+      }
+    },
+    "search": {
+      "note": "Named search. One person's statement with an address for the steward, which is shown as text and not checked, and a core section.",
+      "description": "A test package named search. One person's statement, with an address for the steward and a core section.",
+      "steward": "Ada Example",
+      "claim": "individual",
+      "wording": "individual",
+      "steward_link": null,
+      "steward_address": "https://ada.example.org/about",
+      "tradition": "Buddhism, Zen",
+      "languages": "en, ja",
+      "marks": [],
+      "details": [["Version", "0.2.0"], ["Licence", "MIT"], ["Authors", "Ada Example, Bo Writer"], ["Tradition", "Buddhism, Zen"], ["Languages", "en, ja"], ["Tags", "search, names"]],
+      "core": "Core",
+      "servers": [],
+      "skills": [],
+      "texts": [],
+      "models": [],
+      "claude_code": "single-file",
+      "links": {
+        "folder": "https://code.example.org/collection/tree/trunk/values/search",
+        "file": "https://code.example.org/collection/blob/trunk/values/search/VALUES.md",
+        "history": "https://code.example.org/collection/commits/trunk/values/search",
+        "readme": null
+      }
+    }
+  }
+}

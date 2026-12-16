@@ -1,0 +1,154 @@
+{% extends "base.html.jinja" %}
+{% block title %}{{ package.name }} · The values.md collection{% endblock %}
+{% block main %}
+<h1 id="name">{{ package.name }}</h1>
+{% if package.example %}
+<p id="example-label">{{ words.EXAMPLE_LABEL }}</p>
+{% endif %}
+<p id="description">{{ package.description }}</p>
+
+<section id="steward">
+<h2>Who vouches for it</h2>
+<p>Steward: <span id="steward-name">{{ package.steward_name }}</span></p>
+<p>Claim made by the package: <span id="claim">{{ package.claim }}</span></p>
+<p id="claim-wording">{{ package.claim_wording }}</p>
+{% if package.steward_link %}
+<p>{{ words.EVIDENCE_LABEL }} <a id="steward-link" href="{{ package.steward_link.href }}">{{ package.steward_link.text }}</a></p>
+{% endif %}
+{% if package.steward_address %}
+<p>{{ words.ADDRESS_LABEL }} <code id="steward-address">{{ package.steward_address }}</code></p>
+{% endif %}
+</section>
+
+{% if package.details %}
+<section id="about">
+<h2>About it</h2>
+<dl id="details">
+{% for label, value in package.details %}
+<dt>{{ label }}</dt>
+<dd>{{ value }}</dd>
+{% endfor %}
+</dl>
+</section>
+{% endif %}
+
+<section id="prompt">
+<h2>The prompt</h2>
+<p>This is the text an assistant is given, in full: the body of the package's VALUES.md, after its frontmatter.</p>
+<pre id="body">{{ package.body }}</pre>
+{% if package.core_is_body %}
+<p id="core-is-body">The whole text is the core: an assistant is given all of it again as a conversation grows.</p>
+{% else %}
+<h3 id="core-heading">The core: the section headed “{{ package.core_section }}”</h3>
+<p>An assistant is given this part again as a conversation grows.</p>
+<pre id="core">{{ package.core }}</pre>
+{% endif %}
+</section>
+
+<section id="tools">
+<h2>Tools</h2>
+{% if package.servers %}
+<ul>
+{% for server in package.servers %}
+<li class="server"><span class="server-name">{{ server.name }}</span>, at <code class="server-url">{{ server.url }}</code>. <span class="server-sentence">{{ words.SERVER_SENTENCE }}</span></li>
+{% endfor %}
+</ul>
+{% if package.readme %}
+<p>Who runs each server and what is sent to it: the package's <a class="readme" href="{{ package.readme.href }}">{{ package.readme.text }}</a>.</p>
+{% endif %}
+{% else %}
+<p id="no-servers">{{ words.NO_SERVER }}</p>
+{% endif %}
+</section>
+
+<section id="skills">
+<h2>Skills and bundled texts</h2>
+{% if package.skills %}
+<h3>Skills</h3>
+<ul>
+{% for skill in package.skills %}
+<li class="skill"><span class="skill-name">{{ skill.name }}</span>: <span class="skill-description">{{ skill.description }}</span> (<a href="{{ skill.link.href }}">{{ skill.link.text }}</a>)</li>
+{% endfor %}
+</ul>
+{% else %}
+<p id="no-skills">{{ words.NO_SKILLS }}</p>
+{% endif %}
+{% if package.texts %}
+<h3>Bundled texts</h3>
+<p id="texts-sentence">{{ words.TEXTS_SENTENCE }}</p>
+<ul id="texts">
+{% for text in package.texts %}
+<li class="text"><a href="{{ text.href }}">{{ text.text }}</a></li>
+{% endfor %}
+</ul>
+{% else %}
+<p id="no-texts">{{ words.NO_TEXTS }}</p>
+{% endif %}
+</section>
+
+<section id="models">
+<h2>Fine-tuned models</h2>
+{% if package.models %}
+{% for sentence in words.MODEL_SENTENCES %}
+<p class="model-sentence">{{ sentence }}</p>
+{% endfor %}
+{% for model in package.models %}
+<dl class="model">
+<dt>Provider</dt>
+<dd>{{ model.provider }}</dd>
+<dt>Base model</dt>
+<dd>{{ model.base }}</dd>
+<dt>Adapter</dt>
+<dd>{{ model.adapter }}</dd>
+{% if model.context_window is not none %}
+<dt>Context window</dt>
+<dd>{{ model.context_window }}</dd>
+{% endif %}
+{% if model.description is not none %}
+<dt>Description</dt>
+<dd>{{ model.description }}</dd>
+{% endif %}
+<dt>The prompt</dt>
+<dd><span class="prompt-value">{{ model.prompt }}</span>. <span class="prompt-meaning">{{ model.meaning }}</span></dd>
+</dl>
+{% endfor %}
+{% else %}
+<p id="no-models">{{ words.NO_MODELS }}</p>
+{% endif %}
+</section>
+
+<section id="install">
+<h2>How to install it</h2>
+<h3>In an assistant that follows the values.md standard</h3>
+<p>Install it from <a class="folder" href="{{ package.folder.href }}">{{ package.folder.text }}</a> in the repository, or from its <a class="file" href="{{ package.file.href }}">{{ package.file.text }}</a> file.</p>
+<h3>In Claude Code</h3>
+<p id="claude-code-gets">{{ words.CLAUDE_CODE_GETS }}</p>
+{% if package.claude_code_note %}
+<p id="claude-code-note">{{ package.claude_code_note }}</p>
+{% endif %}
+{% if package.claude_code_commands %}
+<p>Add this repository as a marketplace, then install this package from it:</p>
+<ol id="claude-code-commands">
+{% for command in package.claude_code_commands %}
+<li><code>{{ command }}</code></li>
+{% endfor %}
+</ol>
+{% endif %}
+{% if package.try_it %}
+<h3>Try it</h3>
+<p>In the reference chatbot, with this value system chosen: <a id="try-it" href="{{ package.try_it.href }}">{{ package.try_it.text }}</a></p>
+{% endif %}
+</section>
+
+<section id="repository">
+<h2>In the repository</h2>
+<ul>
+<li><a id="folder-link" href="{{ package.folder.href }}">The package's folder</a></li>
+<li><a id="file-link" href="{{ package.file.href }}">{{ package.file.text }}</a></li>
+<li><a id="history-link" href="{{ package.history.href }}">Its history</a></li>
+{% if package.readme %}
+<li><a id="readme-link" href="{{ package.readme.href }}">{{ package.readme.text }}</a></li>
+{% endif %}
+</ul>
+</section>
+{% endblock %}

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %}</title>
+<link rel="stylesheet" href="{{ root }}assets/site.css">
+</head>
+<body>
+<header><a href="{{ root }}index.html">The values.md collection</a></header>
+<main>
+{% block main %}{% endblock %}
+</main>
+<footer>
+<p id="not-endorsement">Listing a value system here is not endorsing it. This collection lists value systems its maintainers disagree with.</p>
+<ul>
+<li><a id="policy-link" href="{{ footer.policy }}">The collection's policy</a></li>
+<li><a id="standard-link" href="{{ footer.standard }}">The values.md standard</a></li>
+<li><a id="contributing-link" href="{{ footer.contributing }}">How to submit a value system</a></li>
+</ul>
+</footer>
+</body>
+</html>

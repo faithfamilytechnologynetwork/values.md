@@ -21,3 +21,25 @@ licences = [
 
 # Rule C4: the most the files of one package may come to together, in bytes.
 size_limit_bytes = 10_000_000
+
+# The repository the site links into, and the branch its links name: for a package's folder,
+# its VALUES.md, its history, its README and its files, and for the policy, the standard and
+# the contributing guide.
+repository_url = "https://github.com/faithfamilytechnologynetwork/values.md"
+branch = "main"
+
+# The repository as Claude Code names a marketplace kept on GitHub (owner/name), and the
+# marketplace's own name. Together they make the two commands on each package's page.
+repository = "faithfamilytechnologynetwork/values.md"
+marketplace_name = "values-md"
+
+# The link to the reference chatbot with one value system chosen, with {name} where the
+# package's name goes. Empty until the chatbot has a public address: no page then shows a
+# "try it" link.
+chatbot_link = ""
+
+# What Claude Code was seen to do when asked to install a package with no declared server and
+# no skill, which gives it nothing it reads: "nothing-to-use" (it installs, and Claude Code
+# has nothing to use), "refused" (it cannot be installed there, and no commands are shown),
+# or "not-tried".
+claude_code_single_file = "not-tried"

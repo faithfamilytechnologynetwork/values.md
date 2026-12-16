@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "library": {
+      "type": "http",
+      "url": "https://library.example.org/mcp"
+    },
+    "archive": {
+      "url": "https://archive.example.org/sse",
+      "type": "sse"
+    }
+  }
+}

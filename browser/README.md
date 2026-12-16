@@ -2,7 +2,8 @@
 
 This directory holds the program that looks after the collection in [`values/`](../values/).
 It applies the collection rules to every package, checks that a pull request changes one
-package folder at most, and has its own tests. It reads packages only through the standard's
+package folder at most, builds the browser, a static website for looking through the
+collection, and has its own tests. It reads packages only through the standard's
 checker in [`spec/checker`](../spec/checker/), so it never reads a `VALUES.md` differently
 from the standard.
 
@@ -16,6 +17,7 @@ Run each from the root of the repository.
 ```sh
 uv sync --project browser --locked
 uv run --project browser python -m values_browser check values/
+uv run --project browser python -m values_browser build values/ --out "$(mktemp -d)/site"
 git diff -z --name-only --no-renames main HEAD | uv run --project browser python -m values_browser changes
 uv run --project browser python -m values_browser tests
 ```
@@ -25,6 +27,11 @@ uv run --project browser python -m values_browser tests
   rules a refused package breaks. It exits 0 when every package is accepted, 1 when any is
   refused, and 2 when the standard's checker could not judge the collection at all, or when
   the path given is not a directory holding package folders. The message says which.
+- `build <collection> --out <directory>` builds the browser for the collection into a
+  directory that must not exist yet. It applies the collection rules first and writes
+  nothing unless every package is accepted. It exits 0 when the site is built, 1 when any
+  package is refused, and 2 when the collection could not be judged, when the output
+  already exists or has no directory to go in, or when the collection holds no package.
 - `changes` reads the paths a pull request changes, separated by NUL as `git diff -z` writes
   them, prints them, and applies the one-folder rule. It exits 0 when the rule holds and 1
   when it does not.
@@ -32,7 +39,8 @@ uv run --project browser python -m values_browser tests
   [`fixtures/`](fixtures/), written by hand.
 
 The same commands run on every pull request, in the `collection` job of
-[`.github/workflows/checks.yml`](../.github/workflows/checks.yml).
+[`.github/workflows/checks.yml`](../.github/workflows/checks.yml). There `build` is a trial:
+the site it builds is thrown away.
 
 ## The collection rules
 
@@ -72,11 +80,59 @@ A rename counts as both its old and its new path, so moving a file between two p
 folders changes both. A pull request that changes nothing under `values/` is not affected by
 the rule.
 
+## The site
+
+`build` writes plain HTML pages and one stylesheet. Nothing else needs to run to view them,
+and they hold every link as a relative address, so the site works from any directory a
+server puts it in.
+
+- `index.html` is the list of every package, in order of name. Each package's page is
+  `values/<name>/index.html`, and the stylesheet is under `assets/`. Nothing else is at the
+  site's root, so no package name can take the address of the list page.
+- The site is all of the collection or none of it. The pages are written into a new
+  directory beside the output and moved into place only when every page is written, so a
+  build that fails leaves nothing behind.
+- Everything from a package is shown as text. Every template is rendered with escaping on,
+  a package's Markdown is not rendered, and the prompt is shown exactly as the standard's
+  checker reads the body. A server's address is shown as text and never made a link.
+- Links into the repository point at `values/<name>` on the branch named in the settings,
+  whatever directory the site was built from, because the site describes the collection in
+  `values/`. Each segment of a path is URL-encoded.
+
+How a page reads a package:
+
+- The steward's address is a link only for an `organization` or an `official` package that
+  is not one of the standard's examples, because only there did the collection check a
+  statement at that address. For any other package it is shown as text, labelled as an
+  address the package gives that the collection has not checked.
+- The version, the licence, the authors, the tradition, the languages and the tags are
+  shown when the package gives them.
+- The prompt is shown in full, then the core under its own heading with its section's name.
+  When the whole body is the core, the page says so and does not repeat it.
+- A model whose `prompt` is not given is shown as `required`, the standard's default.
+- A package has nothing Claude Code reads when it declares no server and has no skill,
+  whatever other files it has. A README does not count, and neither does a `.mcp.json`
+  whose `mcpServers` is empty. Such a page says what was seen when one was installed in
+  Claude Code, by the setting below.
+- Bundled texts are the files under `references/`, at any depth, in order of path.
+
 ## Settings
 
-[`settings.toml`](settings.toml) holds the list of examples, the accepted licences and the
-size limit. A key that is missing or not known there stops the program with an error naming
-it.
+[`settings.toml`](settings.toml) holds:
+
+- `examples`, `licences` and `size_limit_bytes`, for the collection rules;
+- `repository_url` and `branch`, which the site's links into the repository are made from;
+- `repository` and `marketplace_name`, which make the two Claude Code commands on each page;
+- `chatbot_link`, the link to the reference chatbot with `{name}` where a package's name
+  goes. While it is empty, no page shows a "try it" link;
+- `claude_code_single_file`: what Claude Code was seen to do when asked to install a package
+  it has nothing to read in. `nothing-to-use` means it installs and has nothing to use,
+  `refused` means it cannot be installed there and the page shows no commands, and
+  `not-tried` means it has not been tried.
+
+A key that is missing or not known stops the program with an error naming it, and so does a
+value it cannot use: an outcome that is not one of the three, or a chatbot link with no
+`{name}`.
 
 ## When the checker changes
 

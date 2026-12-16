@@ -107,15 +107,21 @@ def _c2(frontmatter: dict, settings: Settings) -> list[Failure]:
     return failures
 
 
-def _c3(folder: Path) -> list[Failure]:
-    """A server with `command` is local, as the standard's checker decides. The checker has
-    already found the package valid, which guarantees the shape of `.mcp.json`."""
+def declared_servers(folder: Path) -> list[tuple[str, dict]]:
+    """The servers a valid package's `.mcp.json` declares, as (name, server), in order of
+    name, and none when it has no `.mcp.json`. The checker has already found the package
+    valid, which guarantees the shape of the file."""
     if rules.MCP_FILE not in os.listdir(folder):
         return []
     declared = json.loads((folder / rules.MCP_FILE).read_bytes().decode("utf-8"))
+    return sorted(declared["mcpServers"].items())
+
+
+def _c3(folder: Path) -> list[Failure]:
+    """A server with `command` is local, as the standard's checker decides."""
     return [
         Failure("C3:local-server", f"{rules.MCP_FILE} declares {name!r}, a local server, which runs a command on the user's machine")
-        for name, server in sorted(declared["mcpServers"].items())
+        for name, server in declared_servers(folder)
         if "command" in server
     ]
 

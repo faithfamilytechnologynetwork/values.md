@@ -12,11 +12,12 @@ from values_checker import fixtures as checker_fixtures
 from values_browser import changes as changes_module
 from values_browser import collection as collection_module
 from values_browser import settings as settings_module
+from values_browser import site as site_module
 
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
-    help="Applies the collection rules to a collection of values.md packages.",
+    help="Applies the collection rules to a collection of values.md packages, and builds its browser.",
 )
 
 
@@ -51,6 +52,34 @@ def check(
     for folder, judgement in verdict.packages.items():
         _show(str(collection / folder), judgement)
     raise typer.Exit(0 if verdict.accepted else 1)
+
+
+@app.command()
+def build(
+    collection: Annotated[Path, typer.Argument(help="A collection of package folders, such as values/.")],
+    out: Annotated[Path, typer.Option("--out", help="A directory to build the site into. It must not exist yet.")],
+) -> None:
+    """Build the browser for a collection: a list page and one page for each package. The
+    collection rules run first, and nothing is written unless every package is accepted.
+    Exits 0 when the site is built, 1 when any package is refused, and 2 when the collection
+    could not be judged or a path is not usable."""
+    if not collection.is_dir():
+        raise typer.BadParameter(f"{collection} is not a directory")
+    try:
+        verdict = site_module.build(collection, out, settings_module.load())
+    except site_module.Unbuildable as reason:
+        typer.echo(f"cannot build: {reason}", err=True)
+        raise typer.Exit(2) from None
+    if verdict.not_judged is not None:
+        typer.echo(f"could not judge: {verdict.not_judged.code}: {verdict.not_judged.message}", err=True)
+        typer.echo("nothing was built", err=True)
+        raise typer.Exit(2)
+    if not verdict.accepted:
+        for folder, judgement in verdict.packages.items():
+            _show(str(collection / folder), judgement)
+        typer.echo("nothing was built")
+        raise typer.Exit(1)
+    typer.echo(f"built the list page and {len(verdict.packages)} package page(s) into {out}")
 
 
 @app.command()
