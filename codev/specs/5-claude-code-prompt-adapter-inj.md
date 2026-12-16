@@ -39,8 +39,8 @@ and its MCP servers and nothing of the value system itself: no wrapper, no body,
 no check, and no display of the steward. Claude Code does not read `VALUES.md`. The
 compatibility note records this as observed. The body is the part that tells the model when to
 use the tools, so the tools arrive without the text that says what they are for. Two of the
-four packages in `values/` are a `VALUES.md` and nothing else, and they give Claude Code
-nothing at all.
+four packages in `values/` hold nothing Claude Code reads beyond a `VALUES.md`, and they give
+it nothing at all.
 
 Who is affected:
 
@@ -94,18 +94,26 @@ put in place. Its last review found that looking for the last placement misfires
 that was compacted is resumed or forked, because an earlier wrapper before the compaction is
 still in the file.
 
-**What a real session showed** on 2026-12-16 (UTC). Claude Code 2.1.350 on macOS, one session
-in print mode (`claude -p`), with a probe hook on `SessionStart` and `UserPromptSubmit` that
-returned JSON carrying `additionalContext` and `systemMessage`. The transcript and the request
-Claude Code recorded were read afterwards.
+**What real sessions showed** on 2026-12-16 (UTC), with Claude Code 2.1.350 on macOS. One
+session in print mode (`claude -p`) had a probe hook on `SessionStart` and `UserPromptSubmit`
+that returned JSON carrying `additionalContext` and `systemMessage`. The same session was then
+resumed with `/compact` and forked with `--fork-session`. The transcripts and the requests
+Claude Code recorded were read afterwards. The shapes of messages, tool calls and tool results
+were also read from the transcript of the builder's own interactive session.
 
 | Subject | What was seen | Status |
 |---|---|---|
-| Hook text in the transcript | Each hook output is written as an entry with `type` `attachment`, whose `attachment.type` is `hook_additional_context`, `attachment.hookEvent` names the event, and `attachment.content` is a list holding the exact string. A `systemMessage` is written as a separate `hook_system_message` entry. | Observed |
-| Order in the transcript | The `SessionStart` output is written before the first user message. The `UserPromptSubmit` output is written after the entry of the prompt it goes with. | Observed |
-| The prompt's own entry | A user message entry carries `promptId`, equal to the `prompt_id` the `UserPromptSubmit` hook is given. | Observed |
+| Hook text in the transcript | Each hook output is written as an entry with `type` `attachment`, whose `attachment.type` is `hook_additional_context`, `attachment.hookEvent` names the event, and `attachment.content` is a list of strings holding the exact text. A `systemMessage` is written as a separate `hook_system_message` entry. | Observed |
+| Order in the transcript | The `SessionStart` output is written before the first user message. The `UserPromptSubmit` output is written after the entry of the prompt it goes with, and before the assistant's reply. | Observed |
+| User messages | An entry with `type` `user`. `message.content` is a string, or a list of blocks: `text` blocks with `text`, and `tool_result` blocks whose `content` is a string or a list of blocks. A user entry carries `promptId`. The entry of a typed prompt has the `prompt_id` the `UserPromptSubmit` hook is given, and the tool results of the turn that follows carry the same one. Claude Code's own messages, such as a slash command's output, are user entries too. | Observed |
+| Assistant messages | An entry with `type` `assistant`, one entry for each content block: `text` with `text`, `thinking` with `thinking` (empty when the thinking is not shown), and `tool_use` with `input`. | Observed |
+| Subagents | Every entry carries `isSidechain`, and it was false on all of them. A subagent run from the interactive session wrote nothing into that session's transcript. | Observed |
+| Compaction | Compaction writes an entry with `type` `system` and `subtype` `compact_boundary`, then the summary as a user entry, then Claude Code's record of the command, and then the `SessionStart` hook's output for source `compact`. So the wrapper placed at a compaction comes after the boundary. | Observed, for a compaction run with `/compact` |
+| Resume | The resumed session keeps its session id and its transcript file. The `SessionStart` hook gets source `resume`, and its output is added to the same file. | Observed |
+| Fork | The fork gets a new session id and a new transcript file. The file holds a copy of the conversation from the latest compaction boundary on, the wrapper placed at that compaction included, and then the fork's own `SessionStart` output. | Observed, for a fork of a compacted session |
 | Where the model got the texts | The request recorded for the first turn holds the user's message and then one system-role message that contains both hook texts, each with Claude Code's own prefix (`SessionStart hook additional context: ` and `UserPromptSubmit hook additional context: `). So the wrapper reached the model after the first user message, and not before it as part 4 places it. The hooks reference says instead that the string is wrapped in a system reminder at the point where the hook fired. | Observed in print mode only. An interactive session has not been tried. |
 | The model saw both | Asked to quote the probe lines in its context, the model quoted both. | Observed |
+| `/clear` | | Not tried |
 
 **The hooks reference**, read again on 2026-12-16, says that a session start's `source` is
 `startup`, `resume`, `clear`, `compact` or `fork`; that the hooks matching one event run in
@@ -158,10 +166,16 @@ The adapter has three commands. A `PACKAGE` is the path of a package folder or o
 | `hook PACKAGE` | Claude Code, on `SessionStart` and on `UserPromptSubmit` | Emits the package's wrapper or reminder when one is due, and nothing otherwise. |
 | `preamble PACKAGE...` | Claude Code, on `SessionStart`, when two or more packages are installed | Emits the preamble naming the packages in the order given. |
 
-`hook` and `preamble` read the hook input that Claude Code writes to standard input and
-answer in the JSON form the hooks reference defines: `hookSpecificOutput.additionalContext`
-for a text, and `systemMessage` for anything the user is told. They always exit with code 0
-unless the adapter itself fails (see 9).
+`hook` and `preamble` read the hook input that Claude Code writes to standard input. `hook`
+decides what to do by its `hook_event_name`, so one command serves both events. Both answer in
+the JSON form the hooks reference defines: `hookSpecificOutput`, with `hookEventName` set to
+the event and `additionalContext` holding the text, and `systemMessage` for anything the user
+is told. They always exit with code 0 unless the adapter itself fails (see 9).
+
+Hook input that is not a JSON object, or lacks a field the adapter needs (`hook_event_name`,
+`source` on a session start, `transcript_path`, `prompt_id` on a user message), is a failure
+of the adapter. A command run for an event it does not handle (`hook` on anything but those
+two, `preamble` on anything but a session start) emits no text and tells the user so.
 
 ### 4. Reading a package
 
@@ -170,7 +184,9 @@ checker, at the scope the path calls for: a folder against V1 to V9, a file agai
 as part 8 has a host do.
 
 - **Valid:** the adapter goes on, and uses the checker's renderings unchanged.
-- **Invalid:** refused, with every rule that failed and the checker's description of each.
+- **Invalid:** refused, naming every rule that failed. `config` also prints the checker's
+  description of each failure. A hook names the rules and the checker command that gives the
+  descriptions, so that its message stays under the cap (5, 9).
 - **Unsupported version:** refused, saying which version of the standard the package targets
   and that the adapter implements 0.1.
 - **The checker could not judge it:** refused, with the checker's reason.
@@ -189,6 +205,12 @@ not say what it counts, so the adapter counts the stricter way.
 The largest wrapper a valid package can render is 9,432 code points (part 4), so a wrapper is
 refused only when characters outside the Basic Multilingual Plane, which count as two units
 each, take it over. The preamble is refused when it names enough packages to pass the cap.
+
+The cap applies to every string a hook returns, `systemMessage` included. The adapter's
+messages are kept under it by how they are built: they name a package by its name, or by a
+path of at most 4,096 characters (`config` refuses a longer one), and a refusal names the
+rules that failed by identifier and sends the user to the checker for the details. The tests
+build the longest message each can be and measure it.
 
 ### 6. The wrapper, at a session start
 
@@ -211,7 +233,9 @@ placement.
 
 Searching only after the latest compaction boundary settles the open point from the last
 review: a wrapper placed before a compaction is no longer in what the model sees, and finding
-it must not stop the adapter from placing the wrapper again.
+it must not stop the adapter from placing the wrapper again. The sessions in Current State
+show the rule working: the wrapper placed at a compaction is after the boundary, a resume
+finds it in the same file, and a fork finds it in the copy.
 
 **Telling the user** (part 4, H11). Each time the adapter emits a wrapper, it also tells the
 user, with a `systemMessage`:
@@ -228,37 +252,49 @@ placed, which part 9 asks a host to keep available.
 
 `hook` on `UserPromptSubmit` works out the count from the transcript, as follows.
 
-1. It takes the transcript's entries after the latest compaction boundary, or all of them when
-   there is none.
-2. It finds the latest **placement** for the package among them: a hook output entry holding a
-   string that begins with the package's wrapper opening tag (as in 6) or with its reminder
-   opening tag, `<value-system-reminder name="`, the name, and `">`.
-3. The **count** is the number of characters of counted text in the entries after that
-   placement. The entry of the prompt now being submitted, the one whose `promptId` equals the
-   hook's `prompt_id`, is left out, because part 5 decides at the boundary before the user's
-   message is counted.
-4. A reminder is due when the count is equal to or greater than four times the package's
+1. **The window.** It takes the transcript's entries after the latest compaction boundary (all
+   of them, when there is none) and before the entry of the prompt now being submitted: the
+   first entry whose `promptId` equals the hook's `prompt_id`. When that entry is not in the
+   file yet, the window runs to the end of the file.
+2. **The placement.** It finds the latest placement for the package in the window: a hook
+   output entry holding a string that begins with the package's wrapper opening tag (as in 6)
+   or with its reminder opening tag, `<value-system-reminder name="`, the name, and `">`.
+3. **The start of the count.** After a wrapper, the count starts with the entry after the one
+   that holds it. After a reminder, it starts with the user message that the reminder went
+   with, the nearest user entry before the reminder, and that message is counted. So the user's
+   message at a reminder counts toward the next interval, and so does any other package's
+   reminder at that boundary, as parts 5 and 10 ask.
+4. **The count** is the number of characters of counted text from the start to the end of the
+   window, leaving out the package's own placements.
+5. A reminder is due when the count is equal to or greater than four times the package's
    interval. Then the adapter emits the reminder. Otherwise it emits nothing.
 
-**Counted text** is what the conversation holds, in the main conversation only (an entry
-Claude Code marks as a subagent's is left out):
+Ending the window before the current prompt's entry does two things. It decides at the
+boundary before the user's new message is counted, as part 5 does. And since Claude Code
+writes the hook outputs for a prompt after that prompt's entry (observed, Current State), the
+hooks of other packages
+running at the same boundary can never see each other's reminders. Which packages are due is
+therefore decided from the counts as they stood before any reminder at that boundary, as part
+10 requires, by construction and not by timing.
 
-- in a user message: its text, and the text of each tool result in it;
-- in an assistant message: its text, its thinking text as the transcript holds it, and the
-  input of each tool call, written as compact JSON;
-- in a hook output entry: each string in it. This counts the other packages' wrappers,
-  reminders and preamble, and any other hook's added context, as part 5 asks.
+**Counted text**, by the shapes in Current State:
 
-Nothing else in a transcript is counted: no metadata, no entry of another kind, and no content
-of a kind other than text (an image counts as nothing). A package's own placements are never
-counted toward it, since the count starts after the latest of them. Characters are code points,
-as the standard counts them.
+- a user entry: its content when that is a string, and otherwise the `text` of its text blocks
+  and the content of its tool results (a string, or the `text` of its text blocks);
+- an assistant entry: the `text` of a text block, the `thinking` of a thinking block, and the
+  `input` of a tool call, written as compact JSON;
+- a hook output entry: each string in it. This counts the other packages' wrappers, reminders
+  and preamble, and any other hook's added context, as part 5 asks.
 
-**No placement found.** When the entries after the latest compaction boundary hold no
-placement for the package, the adapter places no reminder: the value system's wrapper is not
-in the conversation, and a reminder for it would claim otherwise. It counts the same counted
-text from the boundary, or from the start. When that count reaches four times the interval, it
-tells the user, with a `systemMessage`:
+Nothing else is counted: no metadata, no entry of another kind, no block of another kind (an
+image counts as nothing), and no entry whose `isSidechain` is true. Characters are code points,
+as the standard counts them. The count is an estimate, as part 5 allows a host with no
+tokenizer.
+
+**No placement found.** When the window holds no placement for the package, the adapter places
+no reminder: the value system's wrapper is not in the conversation, and a reminder for it would
+claim otherwise. It counts the same counted text over the whole window. When that count reaches
+four times the interval, it tells the user, with a `systemMessage`:
 
 ```
 values.md: "{name}" is not in this conversation as far as its transcript shows, so no reminder was placed. Start a new session to place it.
@@ -268,10 +304,21 @@ The warning comes only once a reminder would have been due. So it does not appea
 prompts of a session, where the transcript can lag, and it does appear if Claude Code stops
 writing hook outputs the way the adapter reads them.
 
+**A reminder that is not in the transcript yet.** If a reminder has not been written to the
+transcript by the next prompt, the count still runs from the placement before it, so the
+reminder is placed again at that prompt. In the sessions observed, a prompt's hook outputs are
+written before the assistant's reply, so this needs the next prompt to arrive before the
+reply. A change in how Claude Code writes `UserPromptSubmit` outputs, but not `SessionStart`
+outputs, would repeat the reminder at every prompt past the interval. Both are accepted and
+named in the README as departures. A live check confirms that reminders are not repeated.
+
 **Reading the transcript.** The adapter reads the file at `transcript_path` line by line. A
 file that does not exist yet is read as holding no entries. A last line without a line feed is
-still being written and is ignored. Any other line that is not a JSON object is a failure of
-the adapter (see 9). Entries of kinds the adapter does not count are skipped.
+still being written and is ignored. Any other line that is not a JSON object, and any entry of
+a counted kind whose fields do not have the shapes above, is a failure of the adapter (see 9).
+Entries of kinds the adapter does not count are skipped. This is chosen deliberately: a
+transcript the adapter cannot read makes every later prompt show a hook failure. That is
+louder than the warning above, and it reports the problem as what it is, a failure.
 
 **No state of its own.** Everything the adapter decides comes from the package and the
 transcript. It keeps nothing between runs, so a restart cannot put it out of step, and two
@@ -285,11 +332,10 @@ order given is the activation order of part 10.
 - The preamble names the packages in that order. `preamble` emits it on the same rule as a
   wrapper (6), recognising an earlier preamble as a hook output string that begins with
   `<value-systems>` and a line feed. It tells the user nothing of its own.
-- Each package keeps its own count and its own interval. Since the hooks for one boundary run
-  together and read the same transcript, which packages are due is decided from the counts as
-  they stood before any reminder at that boundary, as part 10 requires. Another package's
-  reminder is counted text, so it can make a package due at the next boundary and never at the
-  same one.
+- Each package keeps its own count and its own interval. The window of 7 ends before the
+  current prompt, so which packages are due is decided from the counts as they stood before any
+  reminder at that boundary, as part 10 requires. Another package's reminder is counted text,
+  so it can make a package due at the next boundary and never at the same one.
 - `config` refuses two packages with the same `name`.
 - The configuration lists the preamble first and then the packages in order. Claude Code runs
   the hooks in parallel and does not say in what order their outputs reach the model, so the
@@ -303,7 +349,7 @@ order given is the activation order of part 10.
 | `config` | On standard error, for each package: name, description, version, steward with claim and `url`, the absolute path it was found at, and its declared models (provider, base and `prompt`) or "none". On standard output, the configuration and nothing else. |
 | A wrapper is placed | The notice in 6. |
 | A reminder is placed | Nothing. |
-| A package or text is refused by `hook` or `preamble` | A `systemMessage`: `values.md: "{label}" was not placed: {reason}.`, where `{label}` is the name when it could be read and the path otherwise. Nothing reaches the model, and the user's prompt is not blocked. |
+| A package or text is refused by `hook` or `preamble` | A `systemMessage`: `values.md: "{label}" was not placed: {reason}.`, where `{label}` is the name when it could be read and the path otherwise. `{reason}` is one short clause: the rules it breaks by identifier, with the checker command that gives the details; the version it targets; that the path does not exist; or the text, its size and the cap. Nothing reaches the model, and the user's prompt is not blocked. |
 | No placement where a reminder would be due | The warning in 7. |
 | The adapter fails | Claude Code's own report of a failed hook. The adapter exits with code 1 and writes its traceback to standard error. A failure is a bug to surface, not a refusal, as with the checker. |
 | `config` refuses | The reason on standard error, exit code 1, and nothing on standard output. |
@@ -342,9 +388,15 @@ value system and nothing else.
 
 - With one package there is no preamble entry.
 - No `matcher` is given, so `SessionStart` runs for every source and the adapter reads it.
-- Each command runs the adapter from this checkout with `uv`, with absolute paths for the
-  adapter and for each package, quoted for the shell. A hook command installs nothing and
-  reaches no network: the adapter's environment is installed when the user runs `config`.
+- Each command runs the adapter from this checkout with `uv run`, with syncing and network
+  access turned off (`--no-sync` and `--offline`), so a hook command installs nothing and
+  reaches no network. The adapter's environment is installed when the user runs `config`, and a
+  hook run without it fails visibly.
+- The adapter's directory and each package are given as absolute paths, each quoted for a
+  POSIX shell so that it reaches the adapter as one argument whatever it holds: spaces,
+  quotes, `$`, backticks, semicolons or non-ASCII letters. An absolute path cannot begin with a
+  hyphen. `config` refuses a path that holds a line feed or a carriage return, or is longer
+  than 4,096 characters.
 - The timeout is 30 seconds for every entry, the default the hooks reference gives
   `UserPromptSubmit`.
 
@@ -366,8 +418,9 @@ The adapter's README is public and states, in plain words:
 - how to install it: the checkout, `uv`, `config`, where to put the configuration and where
   not to, and how to remove it;
 - where it departs from the standard: the compatibility note's five points, with the
-  compatibility note linked, and whatever real sessions add, such as where the texts reached
-  the model;
+  compatibility note linked; a reminder repeated when it is not yet in the transcript (7); a
+  count that is an estimate from the transcript; and whatever real sessions add, such as where
+  the texts reached the model;
 - what Claude Code still does not do with the adapter in place: check the package when it is
   installed as a plugin, show the steward and the claim on its install screen, ask for consent
   to a server in the standard's terms, use declared models, tell the model about `references/`,
@@ -376,21 +429,26 @@ The adapter's README is public and states, in plain words:
 
 ### 12. Tried in real sessions
 
-The adapter is run in real Claude Code sessions before it is called done. Each result is
-recorded with the Claude Code version and the date, in the README and in the review.
+The adapter is run in real Claude Code sessions before it is called done. Every check below
+gates completion. Each result is recorded with the Claude Code version, the mode (interactive
+or print) and the date, in the README and in the review. If a check cannot be run, the
+architect is told why and decides. It is not quietly marked "not verified".
 
-- A session with `example-islam` installed as a plugin from a temporary copy and the
-  adapter's hooks in place: the model, asked what value system is installed, names it and its
-  steward, and the user sees the notice.
-- The request Claude Code sends: where the wrapper and a reminder sit, in an interactive
-  session as well as in print mode.
-- A reminder: with a temporary copy of a package whose interval is the smallest allowed
-  (1,000 tokens), a reminder is placed once the conversation passes 4,000 characters, and not
-  before.
-- `resume`, `fork`, `clear` and `compact`: what the transcript and the request hold after each,
-  and whether the wrapper is in the conversation exactly once.
-- Two packages: the order in which the preamble and the wrappers reach the model.
-- A refusal: the notice the user sees for an invalid package.
+1. **Named.** In an interactive session with `example-islam` installed as a plugin from a
+   temporary copy and the adapter's hooks in place, the model, asked what value system is
+   installed, names it and its steward, and the user sees the notice.
+2. **Where the texts reach the model.** From the requests Claude Code records, where the
+   wrapper and a reminder sit, in an interactive session and in print mode.
+3. **Reminders.** With a temporary copy of a package whose interval is the smallest allowed
+   (1,000 tokens), a reminder is placed once the conversation passes 4,000 characters, not
+   before, and not again at the next prompt.
+4. **Session starts.** After `resume`, `fork`, `clear` and `compact`, what the transcript and
+   the request hold, and whether the wrapper is in the conversation exactly once.
+5. **Two packages.** The order in which the preamble and the wrappers reach the model.
+6. **A refusal.** The message the user sees for an invalid package, in an interactive session.
+
+The time to read a transcript of 50 megabytes is measured once, on the machine the checks run
+on, and reported in the review.
 
 ## Success Criteria
 
@@ -398,33 +456,44 @@ Offline, by the adapter's own tests, with no network:
 
 - [ ] For every valid fixture in `spec/fixtures/`, `hook` on a session start with source
       `startup`, `clear` or `compact` emits, as `additionalContext`, exactly that fixture's
-      `expected/wrapper.txt`, byte for byte, and a `systemMessage` with the notice of 6.
+      `expected/wrapper.txt`, byte for byte, with `hookEventName` set, and a `systemMessage`
+      with the notice of 6.
 - [ ] With source `resume` or `fork`, it emits the wrapper when the transcript holds no wrapper
       for the package after its latest compaction boundary, including when one is held only
       before that boundary, and emits nothing when one is held after it.
-- [ ] With an unknown source it emits no text and a `systemMessage`.
-- [ ] `hook` on a user message emits nothing while the count since the latest placement is
-      under four times the interval, and exactly the fixture's `expected/reminder.txt` once it
-      reaches it. The count starts again after a reminder and after a wrapper, leaves out the
-      prompt being submitted and subagent entries, counts other packages' placements, and
-      honours `persistence.reinject.every-tokens`.
-- [ ] Hook output strings that are not hook output entries, such as a wrapper inside a tool
-      result, are not taken for placements.
-- [ ] With no placement after the latest compaction boundary, no reminder is emitted, and the
-      warning of 7 is shown only when the count from the boundary has reached four times the
-      interval.
-- [ ] A missing transcript is read as empty, and an unfinished last line is ignored.
+- [ ] With an unknown source, or run for an event it does not handle, it emits no text and a
+      `systemMessage`. Hook input that is not a JSON object, or lacks a needed field, fails the
+      run with exit code 1.
+- [ ] `hook` on a user message emits nothing while the count is under four times the interval,
+      and exactly the fixture's `expected/reminder.txt` once it reaches it, by the rules of 7:
+      the window ends before the current prompt's entry; the count starts after a wrapper's
+      entry, or at the user message a reminder went with; the package's own placements and
+      subagent entries are left out; other packages' placements are counted; and
+      `persistence.reinject.every-tokens` is honoured.
+- [ ] Hook output strings written to the transcript after the current prompt's entry, such as
+      another package's reminder at the same boundary, do not change the decision.
+- [ ] A wrapper's text anywhere but in a hook output entry, such as inside a tool result, is
+      not taken for a placement.
+- [ ] With no placement in the window, no reminder is emitted, and the warning of 7 is shown
+      only when the count over the window has reached four times the interval.
+- [ ] A missing transcript is read as empty, and an unfinished last line is ignored. Any other
+      line that is not a JSON object, or a counted entry of the wrong shape, fails the run with
+      exit code 1.
 - [ ] Every invalid fixture is refused, naming each rule its manifest lists. An
       unsupported-version fixture is refused naming its version. A missing path is refused.
       None of them has any text emitted.
 - [ ] A valid package whose wrapper is at most 10,000 code points and more than 10,000 UTF-16
-      code units is refused, with nothing emitted. So is a preamble over the cap.
+      code units, built by the tests, is refused, with nothing emitted. So is a preamble over
+      the cap. The longest message of each kind the adapter can show is under the cap.
 - [ ] `preamble` with two packages emits the preamble with their names in the order given, on
       the same rule as a wrapper.
 - [ ] `config` prints configuration of the shape in 10 for one package and for three, with the
-      preamble entry only for three. It refuses an invalid package and two packages with the
-      same name, with nothing on standard output. It shows each package's details on standard
-      error.
+      preamble entry only for three. It refuses an invalid package, two packages with the same
+      name, and a path with a line break or over 4,096 characters, each with nothing on
+      standard output. It shows each package's details on standard error.
+- [ ] Each printed command, run by a POSIX shell, gives the adapter each path as a single
+      argument, for paths holding spaces, quotes, `$`, backticks, semicolons and non-ASCII
+      letters.
 - [ ] A run of `hook` or `preamble` creates no file.
 - [ ] The adapter's tests run in porch's tests check and in the GitHub workflow, beside the
       existing four, and pass with the network blocked.
@@ -438,12 +507,11 @@ Documents:
 
 Live, in real Claude Code sessions (12):
 
-- [ ] With `example-islam` installed as a plugin and the hooks in place, the model names the
-      value system and its steward when asked, and the user sees the notice.
-- [ ] A reminder is placed in a real session after the interval, and not before.
-- [ ] The README and the review report, with version and date, what real sessions showed for
-      each item of 12. An item that could not be run is reported as not verified, with the
-      reason.
+- [ ] Each of the six checks of 12 has been run and its result recorded, with version, mode and
+      date, in the README and the review. Any check that could not be run has gone to the
+      architect, whose decision is recorded.
+- [ ] In particular: the model names `example-islam` and its steward when asked, the user sees
+      the notice, and a reminder is placed after the interval, not before and not twice.
 - [ ] Every finding that bears on the standard or the compatibility note has been sent to the
       architect.
 
@@ -489,10 +557,15 @@ Further:
 - Claude Code keeps writing each hook output into the transcript as an entry of its own,
   holding the exact string, in versions after 2.1.350. If it does not, reminders stop and the
   warning of 7 says so.
-- Claude Code writes a compaction boundary into the transcript, recognisable by the adapter.
-  Its shape is taken from a real compaction before the adapter relies on it.
+- Claude Code goes on writing a compaction boundary as observed. If it stops, the search
+  covers the whole transcript, and a resumed or forked session that was compacted may have its
+  wrapper held back while the model no longer sees it: the misfire 6 exists to prevent. The
+  README records the version the boundary was observed with, and the live check of a
+  compaction is repeated on each version the README names.
+- An automatic compaction writes the same boundary as `/compact` does. The live checks include
+  one if a session can be made to reach it.
 - A transcript is read within the 30-second timeout. A transcript of tens of megabytes is read
-  in a few seconds.
+  in a few seconds. The measurement in 12 confirms it.
 - The estimate of four characters to a token is close enough for the interval, which part 5
   makes approximate.
 - The user has a checkout of this repository and `uv`, and keeps the checkout where the
@@ -546,6 +619,20 @@ the prompt.
   elsewhere. The collection's marketplace entries can carry the hooks inline instead, which is
   the follow-on named in the issue.
 
+### Approach 5: The wrapper as the session's first user message
+
+A `SessionStart` hook can also return `initialUserMessage`, which the compatibility note names
+beside `additionalContext` in its passage on the cap. As its name says, and as the hooks
+reference describes it (read through a summary on 2026-12-16), it is sent as a user message.
+
+- **For:** it would put the wrapper before anything else in the conversation, which is what
+  open question 1 is about.
+- **Against:** it attributes the wrapper to the user. The wrapper's own first paragraph says
+  the text was not written by the user, so the model would be told two contradicting things.
+  It may also start a turn the user did not ask for.
+- **Risk:** it misstates who wrote the text, which the standard's wrapper exists to make clear.
+  Rejected.
+
 ### Decisions inside Approach 1
 
 - **What is counted.** Adopted: the text of the conversation's own content, as 7 defines it.
@@ -575,8 +662,10 @@ the prompt.
 1. **Where the wrapper reaches the model.** In the one session tried, Claude Code sent the
    wrapper after the user's first message, inside a message of its own, and not before the
    first message as part 4 places it. If interactive sessions show the same, the adapter cannot
-   change it. Recommended: ship the adapter, and say so plainly in its README as one more
-   departure. The other choice is to hold the adapter until Claude Code changes.
+   change it. The one hook output that would come first, `initialUserMessage`, presents the
+   wrapper as written by the user, which the wrapper itself denies (Approach 5). Recommended:
+   ship the adapter, and say so plainly in its README as one more departure. The other choice
+   is to hold the adapter until Claude Code changes.
 2. **A notice at every session start.** The user sees one line for each value system each time
    a session starts, clears, compacts, or resumes without the wrapper. That is how the adapter
    tells the user what part 4 asks. Recommended: keep it. The other choice is to say it only in
@@ -585,9 +674,9 @@ the prompt.
 **Nice-to-know** (does not block):
 
 3. The directory's name, `claude-code-adapter/`.
-4. How `/clear`, `--resume` and `--fork-session` name their transcripts: a new file, or the
-   same one. The rule in 6 holds either way. Real sessions show which, and the README reports
-   it.
+4. How `/clear` names its transcript. A resume keeps its file and a fork gets a new one with
+   a copy (Current State). The rule in 6 emits on a clear whatever the file, and live check 4
+   shows which.
 5. Whether `systemMessage` shows in an interactive session as the reference says. If it does
    not, the plan comes back with the alternative before building on it.
 
@@ -602,26 +691,32 @@ Offline, in the adapter's tests:
    result only. The adapter emits for all but the second.
 3. **First reminder.** A transcript with a wrapper and counted text one character under four
    times the interval: nothing. One character more: the expected reminder.
-4. **Later reminders.** A reminder placed after the wrapper restarts the count. A wrapper
-   placed after a compaction restarts it too.
+4. **Later reminders.** A reminder restarts the count, and the user message it went with is
+   counted toward the next one. A wrapper placed after a compaction restarts the count too.
 5. **What is counted.** The same character count spread over user text, tool results,
    assistant text, thinking, tool call input and another package's wrapper reaches the same
-   decision. Metadata, other kinds of entry and subagent entries do not count. The prompt being
-   submitted does not count.
-6. **Interval.** A package with `every-tokens: 1000` becomes due at 4,000 characters.
-7. **No placement.** Nothing below the interval. The warning and no text above it.
-8. **Reading.** A missing transcript. An unfinished last line. A line that is not JSON, which
-   fails the run with exit code 1.
-9. **Refusals.** Every invalid and unsupported-version fixture, by its manifest. A missing
-   path. A wrapper over the cap in UTF-16 units and under it in code points. A preamble over the
-   cap.
-10. **Preamble.** Two packages, in order. Emitted at start-up; held back on a resume that
+   decision. Metadata, other kinds of entry, other kinds of block and subagent entries do not
+   count.
+6. **The window.** The prompt being submitted does not count. Hook outputs written after its
+   entry, such as another package's reminder at the same boundary, do not change the decision.
+   With the prompt's entry not yet written, the window runs to the end of the file.
+7. **Two packages at one boundary.** Both due: both emit. One due, and its reminder would take
+   the other past its interval: the other emits at the next boundary and not at this one.
+8. **Interval.** A package with `every-tokens: 1000` becomes due at 4,000 characters.
+9. **No placement.** Nothing below the interval. The warning and no text above it.
+10. **Reading.** A missing transcript. An unfinished last line. A line that is not JSON, and a
+    counted entry of the wrong shape, each failing the run with exit code 1.
+11. **Hook input.** Not JSON, a missing field, an unknown source, the wrong event.
+12. **Refusals.** Every invalid and unsupported-version fixture, by its manifest. A missing
+    path. A wrapper over the cap in UTF-16 units and under it in code points. A preamble over
+    the cap. The longest message of each kind, measured.
+13. **Preamble.** Two packages, in order. Emitted at start-up; held back on a resume that
     already holds one.
-11. **Configuration.** One package and three. Duplicate names. An invalid package. Paths with a
-    space in them, run through a shell.
-12. **No files written.** A run in an empty directory leaves it empty.
-13. **Size of transcript.** A transcript of 50 megabytes is read well inside the timeout, and
-    the time is reported.
+14. **Configuration.** One package and three. Duplicate names. An invalid package. A path with
+    a line break, and one over 4,096 characters. Paths holding spaces, quotes, `$`, backticks,
+    semicolons and non-ASCII letters, each printed command run through `sh -c` and checked to
+    pass the path as one argument.
+15. **No files written.** A run in an empty directory leaves it empty.
 
 Live, in real sessions: the items of 12, with results in the README and the review.
 
@@ -629,7 +724,8 @@ Live, in real sessions: the items of 12, with results in the README and the revi
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| Claude Code changes how it writes hook outputs or compaction boundaries into the transcript. | Medium | Medium | The README records the version tried. Reminders stop with a warning to the user rather than silently. |
+| Claude Code changes how it writes hook outputs or compaction boundaries into the transcript. | Medium | Medium | The README records the version tried. If no placement can be read, reminders stop with a warning to the user. If wrappers can be read and reminders cannot, reminders repeat at every prompt past the interval, which the README names as a departure. An entry of a counted kind in a shape the adapter does not know fails the hook visibly. |
+| A reminder not yet in the transcript at the next prompt is placed again. | Low | Low | Observed order makes it need a prompt sent before the previous reply. Named in the README; live check 3 confirms no repeat. |
 | Claude Code places the wrapper after the first user message, which part 4 does not allow. | Observed once | Medium | Reported in the README as a departure, and put to the owner (open question 1) and the architect. |
 | The adapter is taken to make Claude Code a conforming host. | Medium | Medium | The README says it does not and lists the departures. A success criterion checks that nothing claims otherwise. |
 | A reminder is lost to the hook timeout. | Low | Low | A 30-second timeout and a read of the transcript that takes seconds. The README lists the loss as a departure. |
