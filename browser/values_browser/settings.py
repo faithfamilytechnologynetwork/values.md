@@ -21,6 +21,8 @@ class Settings:
     branch: str
     repository: str
     marketplace_name: str
+    marketplace_owner: str
+    marketplace_description: str
     chatbot_link: str
     claude_code_single_file: str
 
@@ -29,6 +31,9 @@ class Settings:
             raise ValueError(
                 f"claude_code_single_file is {self.claude_code_single_file!r}, not one of {', '.join(CLAUDE_CODE_OUTCOMES)}"
             )
+        for key in ("marketplace_name", "marketplace_owner", "marketplace_description"):
+            if not getattr(self, key).strip():
+                raise ValueError(f"{key} is empty, and the marketplace file needs it")
         if self.chatbot_link and "{name}" not in self.chatbot_link:
             raise ValueError(f"chatbot_link {self.chatbot_link!r} holds no {{name}} for the package's name")
 

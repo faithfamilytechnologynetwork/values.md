@@ -47,5 +47,7 @@ jobs:
         run: uv run --project browser python -m values_browser check values/
       - name: trial build of the browser
         run: uv run --project browser python -m values_browser build values/ --out ${{ runner.temp }}/site
+      - name: trial marketplace document
+        run: uv run --project browser python -m values_browser marketplace values/
       - name: tests
         run: uv run --project browser python -m values_browser tests

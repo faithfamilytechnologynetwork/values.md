@@ -33,6 +33,10 @@ branch = "main"
 repository = "faithfamilytechnologynetwork/values.md"
 marketplace_name = "values-md"
 
+# The marketplace file's owner and its one-line description, which Claude Code shows.
+marketplace_owner = "The values.md project"
+marketplace_description = "The value systems in the values.md collection. Each is vouched for by its own steward, and listing is not endorsement."
+
 # The link to the reference chatbot with one value system chosen, with {name} where the
 # package's name goes. Empty until the chatbot has a public address: no page then shows a
 # "try it" link.
@@ -41,5 +45,6 @@ chatbot_link = ""
 # What Claude Code was seen to do when asked to install a package with no declared server and
 # no skill, which gives it nothing it reads: "nothing-to-use" (it installs, and Claude Code
 # has nothing to use), "refused" (it cannot be installed there, and no commands are shown),
-# or "not-tried".
-claude_code_single_file = "not-tried"
+# or "not-tried". Tried on 2026-12-16 with Claude Code 2.1.351: plain-speaking and
+# example-principled-pluralism each installed, with no skills, agents, hooks or servers.
+claude_code_single_file = "nothing-to-use"

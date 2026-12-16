@@ -25,7 +25,7 @@ import values_checker
 from ruamel.yaml import YAML
 from values_checker import rules
 
-from values_browser import changes, collection, page, settings, site
+from values_browser import changes, collection, marketplace, page, settings, site
 
 BROWSER_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = BROWSER_DIR.parent
@@ -35,6 +35,7 @@ SITE_FIXTURE = FIXTURES_DIR / "site"
 STANDARD_FIXTURES = REPO_ROOT / "spec" / "fixtures"
 VALUES_DIR = REPO_ROOT / "values"
 CHECKS_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "checks.yml"
+PUBLISH_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 COLLECTION_RULES = ("C1", "C2", "C3", "C4", "C5")
 
 
@@ -93,11 +94,17 @@ def settings_keys() -> list[str]:
 
 def settings_values() -> list[str]:
     """A setting the program cannot use stops it with an error naming the setting: an
-    outcome for Claude Code that is not one of the three, and a chatbot link with no place
-    for the package's name."""
+    outcome for Claude Code that is not one of the three, a chatbot link with no place for
+    the package's name, and an empty name, owner or description for the marketplace file."""
     found = []
     real = settings.load()
-    for key, value in (("claude_code_single_file", "installed"), ("chatbot_link", "https://chat.example.org/")):
+    for key, value in (
+        ("claude_code_single_file", "installed"),
+        ("chatbot_link", "https://chat.example.org/"),
+        ("marketplace_name", ""),
+        ("marketplace_owner", " "),
+        ("marketplace_description", ""),
+    ):
         try:
             dataclasses.replace(real, **{key: value})
             found.append(f"settings with {key} = {value!r} were accepted")
@@ -307,7 +314,7 @@ def workflow_permissions() -> list[str]:
     reading = [step for step in steps if "values_browser changes" in step.get("run", "")]
     if len(reading) != 1 or reading[0].get("shell") != "bash":
         found.append("the collection job has no single step running changes under shell: bash, which fails on a failed git diff")
-    for command in ("values_browser check values/", "values_browser build values/ --out", "values_browser tests"):
+    for command in ("values_browser check values/", "values_browser build values/ --out", "values_browser marketplace values/", "values_browser tests"):
         if not any(command in step.get("run", "") for step in steps):
             found.append(f"the collection job does not run {command}")
 
@@ -1646,6 +1653,251 @@ def page_guards() -> list[str]:
                     found.append(f"reading a package with {label} raised {error!r}, not a ValueError naming it")
     return found
 
+
+def _checker_entries() -> list[dict]:
+    """What the standard's checker's own marketplace command prints for values/, run from
+    the repository root."""
+    ran = subprocess.run(
+        [sys.executable, "-m", "values_checker", "marketplace", "values/", "--root", "."],
+        cwd=REPO_ROOT, capture_output=True, check=False,
+    )
+    if ran.returncode != 0:
+        raise RuntimeError(f"the checker's marketplace command exited {ran.returncode} with {ran.stderr!r}")
+    return json.loads(ran.stdout.decode("utf-8"))
+
+
+def marketplace_matches_checker() -> list[str]:
+    """The document's plugins are, value for value, what the standard's checker prints for
+    values/. Its name, owner and description are the settings'. It is JSON indented two
+    spaces, with non-ASCII letters kept and a final line feed, and --write writes exactly
+    the text the command prints."""
+    found = []
+    used = settings.load()
+    printed = _command("marketplace", "values/")
+    if printed.returncode != 0:
+        return [f"marketplace values/ exited {printed.returncode} with {printed.stderr!r}"]
+    made = json.loads(printed.stdout.decode("utf-8"))
+    if made.get("plugins") != _checker_entries():
+        found.append("the plugins are not, value for value, what the checker's marketplace command prints for values/")
+    head = {key: value for key, value in made.items() if key != "plugins"}
+    wanted = {"name": used.marketplace_name, "owner": {"name": used.marketplace_owner}, "description": used.marketplace_description}
+    if head != wanted:
+        found.append(f"the document's name, owner and description are {head!r}, expected {wanted!r}")
+    if printed.stdout != marketplace.text(made).encode("utf-8"):
+        found.append("the printed document is not the text the file holds")
+    if marketplace.text({"name": "é", "plugins": [1]}) != '{\n  "name": "é",\n  "plugins": [\n    1\n  ]\n}\n':
+        found.append(f"the file's text is {marketplace.text({'name': 'é', 'plugins': [1]})!r}, not two-space JSON with é kept and a final line feed")
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary) / "marketplace.json"
+        wrote = _command("marketplace", "values/", "--write", str(path))
+        if wrote.returncode != 0 or not path.is_file() or path.read_bytes() != printed.stdout:
+            found.append(f"marketplace --write exited {wrote.returncode} and did not write the printed document")
+        elif sorted(os.listdir(temporary)) != ["marketplace.json"]:
+            found.append(f"marketplace --write left {sorted(os.listdir(temporary))}")
+        elif path.stat().st_mode & 0o777 != 0o644:
+            found.append(f"the written file's mode is {path.stat().st_mode & 0o777:o}, not 644")
+    return found
+
+
+ADDED_ENTRY = {
+    "name": "accepted",
+    "source": "./values/accepted",
+    "description": "A small package made to test the collection rules. Vouched for by Sam Example (individual).",
+    "version": "1.0.0",
+    "author": {"name": "Sam Example"},
+    "license": "CC-BY-4.0",
+}
+
+
+def added_package() -> list[str]:
+    """A package folder added to a copy of values/ appears in the marketplace document and in
+    the built site after one run of each command, and nothing else changes."""
+    found = []
+    before = _checker_entries()
+    with tempfile.TemporaryDirectory() as temporary:
+        work = Path(temporary)
+        copy = work / "values"
+        shutil.copytree(VALUES_DIR, copy)
+        shutil.copytree(RULE_FIXTURES / "accepted" / "accepted", copy / "accepted")
+        made = _command("marketplace", str(copy))
+        built = _command("build", str(copy), "--out", str(work / "site"))
+        if made.returncode != 0 or built.returncode != 0:
+            return [f"marketplace exited {made.returncode} and build exited {built.returncode}: {made.stderr!r} {built.stderr!r}"]
+        plugins = json.loads(made.stdout.decode("utf-8"))["plugins"]
+        added = [entry for entry in plugins if entry["name"] == "accepted"]
+        if added != [ADDED_ENTRY]:
+            found.append(f"the added package's entries are {added}, expected [{ADDED_ENTRY}]")
+        if [entry for entry in plugins if entry["name"] != "accepted"] != before:
+            found.append("the entries for the packages already there changed")
+        if [entry["name"] for entry in plugins] != sorted(entry["name"] for entry in plugins):
+            found.append("the entries are not in order of name")
+        if not (work / "site" / "values" / "accepted" / "index.html").is_file():
+            found.append("the added package has no page")
+        names = [_item_name(item) for item in _list_items(work / "site")]
+        if names != sorted([entry["name"] for entry in before] + ["accepted"]):
+            found.append(f"the list page shows {names}")
+    return found
+
+
+def marketplace_all_or_nothing() -> list[str]:
+    """With a refused package, a collection that could not be judged, or no package at all,
+    marketplace --write leaves an existing file's bytes as they were and creates no file where
+    none was. A file with nowhere to go, and a directory, are refused. A write that fails part
+    way leaves the old file and no temporary file. A write that succeeds replaces the file."""
+    found = []
+    kept = b"the file as it was\n"
+    with tempfile.TemporaryDirectory() as temporary:
+        work = Path(temporary)
+        copy = work / "values"
+        shutil.copytree(VALUES_DIR, copy)
+        existing = work / "existing" / "marketplace.json"
+        existing.parent.mkdir()
+        existing.write_bytes(kept)
+        fresh = work / "fresh" / "marketplace.json"
+        fresh.parent.mkdir()
+        (work / "empty").mkdir()
+
+        def left_as_it_was(label: str) -> list[str]:
+            problems = []
+            if sorted(os.listdir(existing.parent)) != ["marketplace.json"] or existing.read_bytes() != kept:
+                problems.append(f"{label}: the existing file's folder holds {sorted(os.listdir(existing.parent))}, or the file changed")
+            if os.listdir(fresh.parent):
+                problems.append(f"{label}: a file was made where none was: {sorted(os.listdir(fresh.parent))}")
+            return problems
+
+        def refused(label: str, arguments: list[str], code: int, says: str) -> None:
+            ran = _command("marketplace", *arguments)
+            stderr = ran.stderr.decode("utf-8")
+            if ran.returncode != code or says not in stderr or ran.stdout.strip():
+                found.append(f"{label} exited {ran.returncode}, printed {ran.stdout!r} and said {stderr!r}; expected {code} and {says!r}")
+            found.extend(left_as_it_was(label))
+
+        shutil.copytree(RULE_FIXTURES / "c2-no-version" / "c2-no-version", copy / "c2-no-version")
+        for target in (existing, fresh):
+            refused(f"a refused package, written to {target.parent.name}", [str(copy), "--write", str(target)], 1, "C2:no-version")
+        refused("a refused package, printed", [str(copy)], 1, "no marketplace document was made")
+        shutil.rmtree(copy / "c2-no-version")
+
+        depth = 100_000
+        deep = copy / "plain-speaking" / ".mcp.json"
+        deep.write_text('{"mcpServers": ' + "[" * depth + "]" * depth + "}", encoding="utf-8")
+        refused("a collection that could not be judged", [str(copy), "--write", str(existing)], 2, "C1:could-not-judge")
+        deep.unlink()
+
+        refused("a collection with no package", [str(work / "empty"), "--write", str(existing)], 2, "holds no package folders")
+        refused("a file with nowhere to go", [str(copy), "--write", str(work / "missing" / "marketplace.json")], 2, "is not a directory")
+        if (work / "missing").exists():
+            found.append("a file with nowhere to go made its folder")
+        refused("a directory", [str(copy), "--write", str(fresh.parent)], 2, "is a directory")
+
+        try:
+            marketplace.write({"plugins": {"a set, which JSON cannot hold"}}, existing)
+            found.append("a write whose document cannot be made into JSON did not fail")
+        except TypeError:
+            pass
+        found.extend(left_as_it_was("a write that failed part way"))
+
+        wrote = _command("marketplace", str(copy), "--write", str(existing))
+        printed = _command("marketplace", str(copy))
+        if wrote.returncode != 0 or existing.read_bytes() != printed.stdout:
+            found.append(f"a write over an existing file exited {wrote.returncode} and did not leave the printed document")
+        if sorted(os.listdir(existing.parent)) != ["marketplace.json"]:
+            found.append(f"a write over an existing file left {sorted(os.listdir(existing.parent))}")
+    return found
+
+
+PUBLISH_PATHS = ["values/**", "browser/**", ".github/workflows/publish.yml"]
+PUBLISH_GRANTS = {"build": {"contents": "write"}, "deploy": {"pages": "write", "id-token": "write"}}
+PUBLISH_STEPS = (
+    "values_browser build values/ --out _site",
+    "values_browser marketplace values/ --write .claude-plugin/marketplace.json",
+    "git push origin HEAD:main",
+    "actions/upload-pages-artifact@",
+)
+
+
+def _step_index(steps: list[dict], marker: str) -> int | None:
+    for index, step in enumerate(steps):
+        if marker in (step.get("run") or "") or marker in (step.get("uses") or ""):
+            return index
+    return None
+
+
+def _publish_problems(document: dict, text: str) -> list[str]:
+    """Runs only on a push to main that touches the collection or the program, or by hand.
+    Reads the repository and nothing more, except that build may write contents and deploy
+    may publish to Pages. One run at a time, none cancelled. The commit and the upload come
+    after the build and the marketplace file, and no step runs once an earlier one fails."""
+    found = []
+    if document.get("permissions") != {"contents": "read"}:
+        found.append(f"the top-level permissions are {document.get('permissions')!r}, not exactly contents: read")
+    triggers = document.get("on")
+    if not isinstance(triggers, dict) or set(triggers) != {"push", "workflow_dispatch"}:
+        found.append(f"the triggers are {triggers!r}, not exactly push and workflow_dispatch")
+    else:
+        push = triggers["push"] or {}
+        if push.get("branches") != ["main"]:
+            found.append(f"push runs on branches {push.get('branches')!r}, not on main alone")
+        if push.get("paths") != PUBLISH_PATHS:
+            found.append(f"push runs for paths {push.get('paths')!r}, not {PUBLISH_PATHS}")
+    concurrency = document.get("concurrency")
+    if not isinstance(concurrency, dict) or not concurrency.get("group") or concurrency.get("cancel-in-progress") is not False:
+        found.append(f"the concurrency is {concurrency!r}, not one group with cancel-in-progress: false")
+    jobs = document.get("jobs") or {}
+    granted = {name: job.get("permissions") for name, job in jobs.items()}
+    if granted != PUBLISH_GRANTS:
+        found.append(f"the jobs are granted {granted!r}, not {PUBLISH_GRANTS!r}")
+    deploy = jobs.get("deploy") or {}
+    environment = deploy.get("environment")
+    if deploy.get("needs") != "build" or (environment.get("name") if isinstance(environment, dict) else environment) != "github-pages":
+        found.append("deploy does not need build, or does not run in the github-pages environment")
+    steps = (jobs.get("build") or {}).get("steps") or []
+    order = [_step_index(steps, marker) for marker in PUBLISH_STEPS]
+    if None in order or order != sorted(order):
+        found.append(f"the build job's steps for {list(PUBLISH_STEPS)} are at {order}, not present and in that order")
+    elif (steps[order[3]].get("with") or {}).get("path") != "_site":
+        found.append("the upload is not of _site, where the site is built")
+    for name, job in jobs.items():
+        for item in [job] + list(job.get("steps") or []):
+            if "if" in item or item.get("continue-on-error"):
+                found.append(f"job {name} has a condition or continue-on-error, so a failure might not stop it")
+    if "secrets." in text:
+        found.append("the workflow names a secret")
+    return found
+
+
+def publish_permissions() -> list[str]:
+    """publish.yml, read as YAML, meets _publish_problems. Each check is shown to catch a
+    workflow broken on purpose."""
+    text = PUBLISH_WORKFLOW.read_text(encoding="utf-8")
+    found = _publish_problems(YAML(typ="safe").load(text), text)
+
+    def steps(broken: dict) -> list:
+        return broken["jobs"]["build"]["steps"]
+
+    breaks = {
+        "top-level write": lambda broken: broken.__setitem__("permissions", {"contents": "write"}),
+        "deploy granted contents: write": lambda broken: broken["jobs"]["deploy"]["permissions"].__setitem__("contents", "write"),
+        "build granted pages: write": lambda broken: broken["jobs"]["build"]["permissions"].__setitem__("pages", "write"),
+        "a third job": lambda broken: broken["jobs"].__setitem__("extra", {"runs-on": "ubuntu-latest", "steps": []}),
+        "a pull_request trigger": lambda broken: broken["on"].__setitem__("pull_request", None),
+        "push to any branch": lambda broken: broken["on"].__setitem__("push", None),
+        "cancel-in-progress": lambda broken: broken["concurrency"].__setitem__("cancel-in-progress", True),
+        "the commit before the build": lambda broken: steps(broken).insert(0, steps(broken).pop(_step_index(steps(broken), "git push origin HEAD:main"))),
+        "the upload before the marketplace file": lambda broken: steps(broken).insert(3, steps(broken).pop(_step_index(steps(broken), "actions/upload-pages-artifact@"))),
+        "an upload that runs after a failure": lambda broken: steps(broken)[-1].__setitem__("if", "always()"),
+        "deploy without the github-pages environment": lambda broken: broken["jobs"]["deploy"].pop("environment"),
+    }
+    for label, damage in breaks.items():
+        broken = YAML(typ="safe").load(text)
+        damage(broken)
+        if not _publish_problems(broken, text):
+            found.append(f"the publish check did not report {label}")
+    if not _publish_problems(YAML(typ="safe").load(text), text + "\n# ${{ secrets.TOKEN }}\n"):
+        found.append("the publish check did not report a secret")
+    return found
+
+
 def no_built_pages() -> list[str]:
     """The repository holds no built page. Git's pattern is shown to reach into folders by
     finding the templates."""
@@ -1693,6 +1945,10 @@ TESTS = [
     deliberate_breaks,
     all_or_nothing,
     page_guards,
+    marketplace_matches_checker,
+    added_package,
+    marketplace_all_or_nothing,
+    publish_permissions,
     no_built_pages,
 ]
 

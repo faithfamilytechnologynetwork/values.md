@@ -1,0 +1,70 @@
+# Publishes the collection after each change on main: builds the browser, regenerates the
+# marketplace file and commits it when it changed, and deploys the site to GitHub Pages. No
+# person is involved. When any package is refused, or the build fails for any other reason,
+# the job stops before the commit and the upload: nothing is published, and the marketplace
+# file and the site that were there before stay as they were. The commands are described in
+# browser/README.md.
+name: publish
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "values/**"
+      - "browser/**"
+      - ".github/workflows/publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time. A run that arrives while another is going waits, and a newer one takes
+# the place of any run already waiting, so the run that follows builds from the newest main.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Install the browser's environment
+        run: uv sync --project browser --locked
+      - name: build the browser
+        run: uv run --project browser python -m values_browser build values/ --out _site
+      - name: regenerate the marketplace file
+        run: uv run --project browser python -m values_browser marketplace values/ --write .claude-plugin/marketplace.json
+      # A push made with the workflow's own token starts no further workflow run, so this
+      # commit does not start publish again.
+      - name: commit the marketplace file if it changed
+        shell: bash
+        run: |
+          git add .claude-plugin/marketplace.json
+          if git diff --cached --quiet; then
+            echo "the marketplace file is unchanged"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Regenerate the marketplace file"
+            git push origin HEAD:main
+          fi
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

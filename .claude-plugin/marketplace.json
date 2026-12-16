@@ -1,0 +1,69 @@
+{
+  "name": "values-md",
+  "owner": {
+    "name": "The values.md project"
+  },
+  "description": "The value systems in the values.md collection. Each is vouched for by its own steward, and listing is not endorsement.",
+  "plugins": [
+    {
+      "name": "example-islam",
+      "source": "./values/example-islam",
+      "description": "An illustrative example, not endorsed by any religious authority. It answers questions about Islam from within the Sunni tradition, keeps its own statements to the basics, and sends rulings, verses of the Qur'an and hadith to the Ansari tool. Vouched for by The values.md project (organization).",
+      "version": "0.1.0",
+      "author": {
+        "name": "The values.md project",
+        "url": "https://github.com/faithfamilytechnologynetwork/values.md"
+      },
+      "license": "MIT",
+      "category": "Islam",
+      "tags": [
+        "Islam",
+        "Sunni",
+        "en",
+        "example"
+      ]
+    },
+    {
+      "name": "example-principled-pluralism",
+      "source": "./values/example-principled-pluralism",
+      "description": "An illustrative example, not endorsed by its author. A way of answering questions about religion, taken from Michael Graham's essay \"My Manifesto on AI and Religion\". A basic question about a religion is answered from that religion's own vantage point, and other perspectives are offered at the close. Vouched for by The values.md project (organization).",
+      "version": "0.1.0",
+      "author": {
+        "name": "The values.md project",
+        "url": "https://github.com/faithfamilytechnologynetwork/values.md"
+      },
+      "license": "MIT",
+      "tags": [
+        "en",
+        "example",
+        "religion"
+      ]
+    },
+    {
+      "name": "example-roman-catholic",
+      "source": "./values/example-roman-catholic",
+      "description": "An illustrative example, not endorsed by any religious authority. It answers questions about the Catholic faith from within Roman Catholic teaching, keeps its own statements to the basics, and takes detail from web search, preferring the Holy See's own site. Vouched for by The values.md project (organization).",
+      "version": "0.1.0",
+      "author": {
+        "name": "The values.md project",
+        "url": "https://github.com/faithfamilytechnologynetwork/values.md"
+      },
+      "license": "MIT",
+      "category": "Christianity",
+      "tags": [
+        "Christianity",
+        "Roman Catholic",
+        "en",
+        "example"
+      ]
+    },
+    {
+      "name": "plain-speaking",
+      "source": "./values/plain-speaking",
+      "description": "One person's rules for honest, direct advice. Vouched for by Sam Example (individual).",
+      "author": {
+        "name": "Sam Example"
+      }
+    }
+  ]
+}

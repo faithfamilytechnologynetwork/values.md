@@ -3,7 +3,7 @@
 This directory holds the program that looks after the collection in [`values/`](../values/).
 It applies the collection rules to every package, checks that a pull request changes one
 package folder at most, builds the browser, a static website for looking through the
-collection, and has its own tests. It reads packages only through the standard's
+collection, writes the collection's Claude Code marketplace file, and has its own tests. It reads packages only through the standard's
 checker in [`spec/checker`](../spec/checker/), so it never reads a `VALUES.md` differently
 from the standard.
 
@@ -18,6 +18,8 @@ Run each from the root of the repository.
 uv sync --project browser --locked
 uv run --project browser python -m values_browser check values/
 uv run --project browser python -m values_browser build values/ --out "$(mktemp -d)/site"
+uv run --project browser python -m values_browser marketplace values/
+uv run --project browser python -m values_browser marketplace values/ --write .claude-plugin/marketplace.json
 git diff -z --name-only --no-renames main HEAD | uv run --project browser python -m values_browser changes
 uv run --project browser python -m values_browser tests
 ```
@@ -32,6 +34,12 @@ uv run --project browser python -m values_browser tests
   nothing unless every package is accepted. It exits 0 when the site is built, 1 when any
   package is refused, and 2 when the collection could not be judged, when the output
   already exists or has no directory to go in, or when the collection holds no package.
+- `marketplace <collection>` prints the collection's Claude Code marketplace document, and
+  `--write <file>` writes it to the file in place of printing it. It applies the collection
+  rules first and prints or writes nothing unless every package is accepted. It exits 0
+  when the document is made, 1 when any package is refused, and 2 when the collection could
+  not be judged, when the collection holds no package, or when the file has no directory to
+  go in or is a directory.
 - `changes` reads the paths a pull request changes, separated by NUL as `git diff -z` writes
   them, prints them, and applies the one-folder rule. It exits 0 when the rule holds and 1
   when it does not.
@@ -39,8 +47,8 @@ uv run --project browser python -m values_browser tests
   [`fixtures/`](fixtures/), written by hand.
 
 The same commands run on every pull request, in the `collection` job of
-[`.github/workflows/checks.yml`](../.github/workflows/checks.yml). There `build` is a trial:
-the site it builds is thrown away.
+[`.github/workflows/checks.yml`](../.github/workflows/checks.yml). There `build` and
+`marketplace` are trials: the site and the document they make are thrown away.
 
 ## The collection rules
 
@@ -144,6 +152,52 @@ How a page reads a package:
   Claude Code, by the setting below.
 - Bundled texts are the files under `references/`, at any depth, in order of path.
 
+## The marketplace file
+
+[`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json) lists every package in
+`values/`, so that each one installs in Claude Code from this repository. Nobody edits it by
+hand, and a submission does not change it: the `publish` workflow below writes it after each
+change on `main`.
+
+- Its `plugins` are the entries the standard's checker makes, by the mapping in the
+  standard. This program writes no mapping of its own, and its entries are, value for
+  value, what the checker's own `marketplace values/ --root .` prints.
+- The entries' paths are written from the collection's parent, as the checker's command
+  writes them by default. So the file belongs in `.claude-plugin/` in that directory, which
+  for `values/` is the root of the repository.
+- Its `name`, `owner` and `description` are settings.
+- It is JSON indented two spaces, with non-ASCII letters kept as they are, and a final line
+  feed.
+- It is all of the collection or none of it. When any package is refused, the file is left
+  as it was. It is written to a temporary file beside it, which then replaces it in one
+  step, so it is always either the old file or the new one.
+
+## Publishing
+
+[`.github/workflows/publish.yml`](../.github/workflows/publish.yml) runs after each push to
+`main` that changes `values/`, this directory or the workflow itself, and can be run by hand.
+It needs GitHub Pages turned on for the repository, with GitHub Actions as its source. Its
+`build` job:
+
+1. builds the site with `build values/ --out _site`;
+2. writes the marketplace file with `marketplace values/ --write .claude-plugin/marketplace.json`;
+3. when the file changed, commits it as `github-actions[bot]` and pushes the commit to
+   `main`;
+4. uploads the site, which its `deploy` job then publishes to GitHub Pages.
+
+When a package is refused, or the site or the file cannot be made for any other reason, the
+job stops before the commit and the upload: nothing is committed or published, and the site
+and the file stay as they were. A step that fails later stops what follows it, so a commit
+can reach `main` with no new site; the next run brings the site up to date. A push made
+with the workflow's own token starts no further workflow run, so its commit does not start
+the workflow again. One run goes at a time. A run that arrives meanwhile waits, and a newer
+one takes the place of any run already waiting. If `main` moves while a run is going and
+the file has changed, the run's push is refused and it fails before the upload. The next
+run, or a run by hand, brings the site and the file up to date.
+
+Only `build` may write to the repository, and only `deploy` may publish to Pages. The
+workflow uses no secret and does not run on pull requests.
+
 ## Settings
 
 [`settings.toml`](settings.toml) holds:
@@ -151,6 +205,9 @@ How a page reads a package:
 - `examples`, `licences` and `size_limit_bytes`, for the collection rules;
 - `repository_url` and `branch`, which the site's links into the repository are made from;
 - `repository` and `marketplace_name`, which make the two Claude Code commands on each page;
+  `marketplace_name` is also the marketplace file's name;
+- `marketplace_owner` and `marketplace_description`, the marketplace file's owner and its
+  one-line description;
 - `chatbot_link`, the link to the reference chatbot with `{name}` where a package's name
   goes. While it is empty, no page shows a "try it" link;
 - `claude_code_single_file`: what Claude Code was seen to do when asked to install a package
@@ -159,8 +216,8 @@ How a page reads a package:
   `not-tried` means it has not been tried.
 
 A key that is missing or not known stops the program with an error naming it, and so does a
-value it cannot use: an outcome that is not one of the three, or a chatbot link with no
-`{name}`.
+value it cannot use: an outcome that is not one of the three, a chatbot link with no
+`{name}`, or an empty name, owner or description for the marketplace file.
 
 ## When the checker changes
 
