@@ -358,8 +358,9 @@ frontmatter changes, so run the command again and do not copy the list from this
 
 **Observed:** this file, saved as `.claude-plugin/marketplace.json` beside a copy of
 `values/`, passes `claude plugin validate` with one warning, that the marketplace has no
-`description`. This repository ships the file at `.claude-plugin/marketplace.json`,
-generated from `values/`. Publishing a marketplace belongs to whoever runs the collection.
+`description`. This repository ships its own marketplace file, with a `description`, at
+`.claude-plugin/marketplace.json`, generated from `values/`. Publishing a marketplace belongs
+to whoever runs the collection.
 
 Two of the four packages are a `VALUES.md` and nothing Claude Code reads. Listed as plugins
 they have no skills and no servers, so installing them gives Claude Code nothing until a
