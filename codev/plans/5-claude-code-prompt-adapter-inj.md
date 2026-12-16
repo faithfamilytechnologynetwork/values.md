@@ -39,8 +39,8 @@ flag, which reaches the system prompt. It was looked at on 2026-12-16, with Clau
 | A `/compact` run on a resume without the flag drops it. The next request had no wrapper, and the model knew of the value system only from the summary. | Observed, print mode |
 | For comparison: a plugin's forced output style (`keep-coding-instructions: true`) does not reach the system prompt. Its text arrives in a system-role message after the first user message, under a heading `# Output Style: <plugin>:<style>`, the same place as a hook's text. | Observed, print mode |
 
-Rejected for this project. The owner accepts the wrapper in the conversation ("completely ok
-if it's not in the system prompt", 2026-12-16), and the flag would mean starting every session
+Rejected for this project. The owner accepts the wrapper in the conversation (his decision at
+spec approval, 2026-12-16), and the flag would mean starting every session
 through a launcher or an alias instead of the plain `claude` command, with the gap above when
 a session is resumed the plain way and then compacted. The review and the README record it,
 so that a later project can take it up.
@@ -90,6 +90,10 @@ Each was checked by reading or running the code on 2026-12-16.
   (`.github/workflows/checks.yml`) has one job with an install step and one step per command.
 - The transcript shapes are those recorded in the spec's Current State, observed with Claude
   Code 2.1.350.
+- A hook's `systemMessage` is shown on screen in an interactive session: at a session start as
+  `SessionStart:startup says: <message>`, and at a user message as
+  `UserPromptSubmit says: <message>`. Observed on 2026-12-16 with 2.1.350. This settles the
+  spec's open question 5 before anything is built on it.
 
 ## Layout
 
@@ -118,8 +122,13 @@ The adapter is run as `uv run --project claude-code-adapter python -m claude_cod
 
 The tests are one command, `test`, in the style of the checker's own `fixtures` and
 `selftest`. It blocks the network first, runs every check in `checks.py`, prints each failure,
-and exits 1 if there was any. The transcripts the tests need are built in temporary
-directories from the observed shapes. Packages the fixtures do not provide (an interval of
+and exits 1 if there was any. The block covers the checks run in its own process. A check that
+needs a separate process for any other reason (an exit code, standard output) runs the module
+with `python -c` after calling `block_network()` in that process. A check that must run the
+exact command the configuration prints cannot add that call; it relies on `--offline` and on
+the adapter having no network code, and says so. The transcripts the tests need are built in
+temporary directories from the observed shapes, and each is sized by writing a known number
+of characters into it, never by asking the adapter how much it would count. Packages the fixtures do not provide (an interval of
 1,000 on a known body, a wrapper over the cap in UTF-16 units, 146 packages for the preamble)
 are built the same way. Nothing in the tests reads the user's home directory, a real
 transcript or a Claude Code setting.
@@ -155,9 +164,9 @@ porch and on GitHub from this phase on.
       package gives its name, description, version, steward (name, claim, `url`), declared
       models, interval (`every-tokens`, default 5,000), and its wrapper and reminder as the
       checker renders them. Anything else gives a refusal with a short reason.
-- [ ] `messages.py`: the notice of spec section 6, the refusal of section 9, and the
-      warning of section 7, in the spec's exact wording; a function that measures a string in
-      UTF-16 code units; the cap, 10,000.
+- [ ] `messages.py`: the notice of spec section 6, the refusal of section 9, the warning of
+      section 7, and the messages for an unknown source and an event not handled, in the
+      spec's wording; a function that measures a string in UTF-16 code units; the cap, 10,000.
 - [ ] `transcript.py`, the part phase 1 needs: read a transcript line by line (a missing
       file is empty, an unfinished last line is ignored, any other line that is not a JSON
       object raises); find the latest compaction boundary (`type` `system`, `subtype`
@@ -206,9 +215,10 @@ order the spec lists them, 1 to 21) and test scenarios (TS) it covers are in bra
   [SC 9; TS 12]
 - `check_size_cap`: a package built with a body of 4,500 characters outside the Basic
   Multilingual Plane is valid, renders a wrapper of at most 10,000 code points and more than
-  10,000 UTF-16 units, and is refused with no text. The longest notice and the longest refusal
-  the adapter can build (a 64-character name, a 100-character steward, a 4,096-character path,
-  every rule identifier) are measured under the cap. [SC 10; TS 12]
+  10,000 UTF-16 units, and is refused with no text. The longest message of every kind the
+  adapter can show (the notice, each kind of refusal, the warning, the unknown source, the
+  event not handled), built from a 64-character name, a 100-character steward, a
+  4,096-character path and every rule identifier, is measured under the cap. [SC 10; TS 12]
 - `check_transcript_reading`: a missing transcript is read as empty (a resume emits); an
   unfinished last line is ignored; a non-JSON line and a hook output entry whose `content` is
   not a list of strings each make the run exit 1. [SC 8; TS 10]
@@ -237,7 +247,10 @@ the warning when there is no placement.
       `promptId` equals the hook's `prompt_id`, or to the end when there is none); the latest
       placement of a package (wrapper or reminder opening tag, in hook output strings); the
       start of the count (the entry after a wrapper's entry, or the nearest user entry before
-      a reminder); counted text by the shapes of spec section 7, raising on a user or
+      a reminder, which must be in the window: a reminder with no user entry before it in the
+      window is a failure, since Claude Code writes a prompt before its hook outputs); the
+      package's own placements left out of the count, which matters after a reminder because
+      the reminder's own entry lies inside the counted range; counted text by the shapes of spec section 7, raising on a user or
       assistant entry, or a block of a counted kind, whose fields do not have those shapes;
       entries with `isSidechain` true are skipped.
 - [ ] `hooks.py`: `UserPromptSubmit` requires `prompt_id` and `transcript_path`; emits the
@@ -254,7 +267,14 @@ the warning when there is no placement.
 - `check_first_reminder_on_every_valid_fixture`: for each valid fixture, a transcript with
   its wrapper and counted text of four times its interval less one character gives nothing,
   and one more character gives exactly `expected/reminder.txt`, with `hookEventName`
-  `UserPromptSubmit`. [SC 4; TS 3]
+  `UserPromptSubmit`. This includes `bounds-maximum-lengths`, whose interval of 1,000,000
+  tokens needs two transcripts of about four megabytes; it is the only end-to-end test of the
+  largest interval, and the time it adds is reported with phase 2's commit. [SC 4; TS 3]
+- `check_own_reminder_not_counted`: after a reminder of known length, the next reminder falls
+  exactly four times the interval after the user message the reminder went with, counting
+  that message and not the reminder; one character less gives nothing. [SC 4; TS 4]
+- `check_reminder_without_prompt`: a transcript whose window holds a reminder with no user
+  entry before it makes the run exit 1. [SC 8; TS 10]
 - `check_count_restarts`: after a reminder the count starts again, and the user message the
   reminder went with is counted toward the next; a wrapper placed after a compaction starts it
   again too. [SC 4; TS 4]
@@ -302,8 +322,9 @@ the warning when there is no placement.
       rule, recognised by a hook output string beginning `<value-systems>` and a line feed; a
       refusal when any package is refused, two share a name, or the text is over the cap.
 - [ ] `configuration.py`: refuse a path holding a line feed or a carriage return, or longer
-      than 4,096 characters, then a path that does not exist, then an invalid package, then a
-      second package with a name already given; make each path absolute; print the details of
+      than 4,096 characters, then a path that does not exist, then an invalid package, printing
+      the checker's description of each failure, then a second package with a name already
+      given; make each path absolute; print the details of
       spec section 9 for each package on standard error; print the JSON of spec section 10 on
       standard output: no `matcher`, a preamble entry first when there are two or more, a
       timeout of 30 on every entry; each command is `uv run --no-sync --offline --project
@@ -316,9 +337,10 @@ the warning when there is no placement.
 #### Acceptance Criteria
 
 - [ ] Every check of phases 1 to 3 passes, and so do the existing four.
-- [ ] `config` run on `values/example-islam` and on all four packages in `values/` prints
-      configuration that, merged into a settings file by hand, Claude Code accepts. This is
-      tried in phase 4's live checks.
+- [ ] One live smoke check before the commit: `config` on a temporary copy of
+      `example-islam`, the output given to an interactive session with `--settings`; the
+      notice is on screen and the model names the value system. A shape Claude Code does not
+      accept is found here and not after phase 4. The other live checks stay in phase 4.
 
 #### Test Plan
 
@@ -326,9 +348,10 @@ the warning when there is no placement.
   startup; a resume whose transcript holds a preamble after the boundary gives nothing; one
   that holds it only before the boundary gives it; a user message gives no text and a
   message. [SC 11; TS 13]
-- `check_preamble_refusals`: 146 packages with 64-character names, built in the test, are
-  refused as over the cap; a list with an invalid package and a list with two equal names are
-  refused. [SC 10, SC 11; TS 12]
+- `check_preamble_refusals`: packages with 64-character names, built in the test, as many as
+  it takes for the rendered preamble to pass 10,000 UTF-16 units, are refused as over the cap,
+  and one fewer is accepted; the count is found by rendering, not fixed in the test. A list with
+  an invalid package and a list with two equal names are refused. [SC 10, SC 11; TS 12]
 - `check_config_shape`: for one package, `SessionStart` and `UserPromptSubmit` each have one
   entry and there is no preamble; for three, `SessionStart` has the preamble first and then
   the three in order; there is no `matcher`; every timeout is 30; standard output parses as
@@ -336,13 +359,16 @@ the warning when there is no placement.
   version, steward and claim, path and models. [SC 12; TS 14]
 - `check_config_refusals`: an invalid package, two packages with one name, a path with a line
   feed, a path with a carriage return, a path of 4,097 characters and a path that does not
-  exist each exit 1 with nothing on standard output. [SC 12; TS 14]
+  exist each exit 1 with nothing on standard output. For the invalid package, standard error
+  holds the code and message of each of the checker's failures. [SC 12; TS 14]
 - `check_quoting`: for strings holding spaces, single and double quotes, `$`, backticks,
   semicolons, a leading hyphen and non-ASCII letters, `sh -c 'printf "%s\0" <quoted>'` gives
   back the string exactly, as one argument. [SC 13; TS 14]
 - `check_config_commands_run`: copies of a valid fixture in directories named with each of
   those characters; each printed `SessionStart` command, run through `sh -c` with a startup
-  input on standard input, emits that fixture's expected wrapper. [SC 13; TS 14]
+  input on standard input, emits that fixture's expected wrapper. One run is made from a
+  working directory holding an unrelated `pyproject.toml` and `.python-version`, with
+  `VIRTUAL_ENV` set to another environment, as a user's own project would be. [SC 13; TS 14]
 - `check_hook_writes_nothing` is extended to `preamble`. [SC 14; TS 15]
 
 ### Phase 4: README and the live checks
@@ -371,9 +397,13 @@ root README, and the six live checks of spec section 12 run and recorded.
     not use it;
   - installing: a checkout, `uv`, running `config`, where to put the configuration (the
     user's own settings or a project's local settings) and where not to (a project's shared
-    settings), and removing it;
+    settings), and removing it; that the adapter writes no file, while `uv` keeps its own
+    environment in the adapter's directory and its own cache; that a `UV_PROJECT_ENVIRONMENT`
+    set in the user's environment would point the hooks at another environment;
   - the departures: the compatibility note's five, linked; a reminder repeated when it is not
-    yet in the transcript; the count as an estimate; the placement above;
+    yet in the transcript; the count as an estimate; the placement above; and, with several
+    value systems, that a preamble refused for its size leaves the wrappers placed without
+    it, with the refusal on screen;
   - what Claude Code still does not do with the adapter in place;
   - the results of the live checks, with the Claude Code version, the mode and the date, and
     what was not tried.
@@ -386,7 +416,8 @@ root README, and the six live checks of spec section 12 run and recorded.
       to the architect before the phase is committed.
 - [ ] Two measurements, reported in the review: the time `hook` takes to read a 50-megabyte
       transcript built from the observed shapes, and the time a hook command takes end to end
-      on an empty transcript.
+      on an empty transcript, which is the delay a user feels at each prompt for each value
+      system.
 
 #### Acceptance Criteria
 
@@ -424,7 +455,7 @@ The live checks are the test plan:
 | The transcript shapes differ in the interactive mode, or in a later version. | Medium | Medium | The live checks read real interactive transcripts before phase 4 is committed. The README records the version. |
 | A hook through `uv run` is slow. | Low | Medium | Measured in phase 4. If it approaches the timeout, the architect hears before anything changes. |
 | The root README, porch's checks or the workflow are changed by other projects at the same time. | High | Low | One line or step each; a conflict is resolved at merge. |
-| A live check costs model calls on the owner's account. | Certain | Low | The smallest model, short prompts, and only the six checks. |
+| A live check costs model calls on the owner's account, which showed 80% of its weekly limit used on 2026-12-16. | Certain | Low | The smallest model, short prompts, the one smoke check in phase 3 and the six checks in phase 4, and nothing else. |
 
 ## Documentation Updates
 
