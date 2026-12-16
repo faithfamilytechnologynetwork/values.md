@@ -5,10 +5,10 @@ phase: implement
 plan_phases:
   - id: phase_1
     title: Collection rules and the submission check
-    status: in_progress
+    status: complete
   - id: phase_2
     title: The site's pages
-    status: pending
+    status: in_progress
   - id: phase_3
     title: Search, filters and hostile text
     status: pending
@@ -18,7 +18,7 @@ plan_phases:
   - id: phase_5
     title: Policy, contributing guide and pull request template
     status: pending
-current_plan_phase: phase_1
+current_plan_phase: phase_2
 gates:
   spec-approval:
     status: approved
@@ -34,11 +34,13 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 started_at: '2026-11-21T05:17:11.578Z'
-updated_at: '2026-12-16T22:13:25.577Z'
+updated_at: '2026-12-16T22:19:36.028Z'
 context_refreshes:
   - boundary: enter:implement
     offered_at: '2026-12-16T22:04:26.515Z'
     acknowledged_at: '2026-12-16T22:05:13.151Z'
+  - boundary: plan-phase:phase_2
+    offered_at: '2026-12-16T22:19:35.891Z'
