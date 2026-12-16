@@ -1,0 +1,2 @@
+# The C4 fixtures are compared byte for byte: one is not UTF-8 and one holds a NUL byte.
+* -text

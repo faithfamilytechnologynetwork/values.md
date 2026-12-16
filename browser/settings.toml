@@ -1,0 +1,23 @@
+# The collection's settings. A key that is missing or not known here stops the program.
+
+# The standard's own examples. Rules C2 and C5 are not applied to them, and the browser labels
+# each as an example from the standard.
+examples = [
+    "example-islam",
+    "example-principled-pluralism",
+    "example-roman-catholic",
+    "plain-speaking",
+]
+
+# Rule C2: the licences a package may name, as SPDX spells them. Compared exactly, case included.
+licences = [
+    "CC0-1.0",
+    "CC-BY-4.0",
+    "CC-BY-SA-4.0",
+    "CC-BY-ND-4.0",
+    "MIT",
+    "Apache-2.0",
+]
+
+# Rule C4: the most the files of one package may come to together, in bytes.
+size_limit_bytes = 10_000_000

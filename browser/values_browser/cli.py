@@ -1,0 +1,85 @@
+"""Command line for the collection: its rules, the browser and the marketplace file."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from values_checker import fixtures as checker_fixtures
+
+from values_browser import changes as changes_module
+from values_browser import collection as collection_module
+from values_browser import settings as settings_module
+
+app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="Applies the collection rules to a collection of values.md packages.",
+)
+
+
+def _show(label: str, judgement: collection_module.Judgement) -> None:
+    if judgement.accepted:
+        typer.echo(f"accepted: {label}")
+        return
+    typer.echo(f"refused: {label} breaks {', '.join(judgement.rules)}")
+    for failure in judgement.failures:
+        typer.echo(f"  {failure.code}: {failure.message}")
+        if failure.code == "C1:invalid":
+            for detail in judgement.report.failures:
+                typer.echo(f"    {detail.code}: {detail.message}")
+
+
+@app.command()
+def check(
+    collection: Annotated[Path, typer.Argument(help="A collection of package folders, such as values/.")],
+) -> None:
+    """Apply the standard's checks and the collection rules, C1 to C5, to every package in a
+    collection. Exits 0 when every package is accepted, 1 when any is refused, and 2 when the
+    collection could not be judged."""
+    if not collection.is_dir():
+        raise typer.BadParameter(f"{collection} is not a directory")
+    checker_fixtures.block_network()
+    verdict = collection_module.judge(collection, settings_module.load())
+    if verdict.not_judged is not None:
+        typer.echo(f"could not judge: {verdict.not_judged.code}: {verdict.not_judged.message}", err=True)
+        raise typer.Exit(2)
+    if not verdict.packages:
+        raise typer.BadParameter(f"{collection} holds no package folders")
+    for folder, judgement in verdict.packages.items():
+        _show(str(collection / folder), judgement)
+    raise typer.Exit(0 if verdict.accepted else 1)
+
+
+@app.command()
+def changes() -> None:
+    """Apply the one-folder rule to the changed paths on standard input, separated by NUL as
+    `git diff -z --name-only --no-renames` writes them. Exits 0 when the rule holds and 1 when
+    it does not."""
+    paths = changes_module.parse(sys.stdin.buffer.read())
+    typer.echo(f"{len(paths)} changed path(s):")
+    for path in paths:
+        typer.echo(f"  {changes_module.shown(path)}")
+    found = changes_module.problems(paths)
+    if found:
+        for problem in found:
+            typer.echo(f"one-folder rule broken: {problem}")
+        raise typer.Exit(1)
+    typer.echo("one-folder rule holds")
+
+
+@app.command()
+def tests() -> None:
+    """Run the browser's own tests, with the network blocked."""
+    from values_browser import tests as tests_module
+
+    checker_fixtures.block_network()
+    problems = tests_module.run()
+    for problem in problems:
+        typer.echo(problem)
+    if problems:
+        typer.echo(f"{len(problems)} problem(s)")
+        raise typer.Exit(1)
+    typer.echo(f"tests pass: all {len(tests_module.TESTS)} tests")
