@@ -325,3 +325,16 @@ up, so it did not run. Every point was taken except two optional cuts. The main 
 - `HOST`, `PORT`, `REPOSITORY_URL` and `CLIENT_ADDRESS_HEADER` are settings.
 - The checker is installed editable.
 The answers are in the round's rebuttal file, which stays off the branch.
+
+## 2026-12-16 — plan approved; phase 1 (panes)
+
+The owner approved the plan at 4d57e0d (relayed by the architect, 22:04 UTC). `porch approve
+2 plan-approval --a-human-explicitly-approved-this` ran on that decision. Approved: building
+in the repository, and a few live test questions. Not approved: anything on Railway.
+
+Phase 1 is built: the project under `reference/`, the collection listing, and the three kinds
+of pane. 284 tests pass with sockets disabled, and the four checker commands pass. Three
+deliberate breaks each made a test fail: the reminder rule, the window rule and the count.
+One change from the plan: the command line's first command is `offers`, which lists what the
+collection offers. `serve` comes with the web front in phase 5, so there is no command that
+does nothing yet.
