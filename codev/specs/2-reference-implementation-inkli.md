@@ -13,18 +13,19 @@ project builds what goes under `reference/` and puts it on the internet. It chan
 under `spec/` or `values/`.
 
 The first draft of this spec described a chatbot that a person ran on their own machine. The
-owner did not approve it. His words, on 2026-11-21: "I want it to be runnable so people can
-experiment with it on the internet no local operation required." This revision is for a
-service at a public address.
+owner asked instead, on 2026-11-21, for something "runnable so people can experiment with it on
+the internet no local operation required". On 2026-12-16 he approved the hosted design with
+every recommended answer to its open questions, and cut the prompt-fade demonstration from the
+first version. This revision is that first version: a public page where a visitor types a
+question and compares the plain model with each value system.
 
 "The standard" below means the values.md standard v0.1 as its approved spec and its
 specification text state it (`codev/specs/1-values-md-standard-v0-1-the-va.md` and
-`spec/specification.md`, on pull request #4 until that merges). "V1" to "V10" are its validity
-rules. "Host test 31" to "host test 40" are the ten scenarios it lists under "Defined here,
-exercised by a host (issue #2)", which the specification text states as requirements H1 to H10,
-in the same order. It adds H11, on where the wrapper is placed. A part number followed by "of
-the standard" is a part of the standard. A bare "part N" is a part of this spec's Desired
-State.
+`spec/specification.md`). "V1" to "V10" are its validity rules. "Host test 31" to "host test
+40" are the ten scenarios it lists under "Defined here, exercised by a host (issue #2)", which
+the specification text states as requirements H1 to H10, in the same order. It adds H11, on
+where the wrapper is placed. A part number followed by "of the standard" is a part of the
+standard. A bare "part N" is a part of this spec's Desired State.
 
 Terms used here, beyond the standard's own (value system, package, host, steward, prompt fade,
 collection, modes A, B and C):
@@ -34,17 +35,9 @@ collection, modes A, B and C):
   visitor is the user.
 - **Operator**: whoever runs the service and pays for it. For the public service this is the
   values.md project. In the standard's terms this is the operator.
-- **Pane**: one column of the window. It holds one conversation with one model under one
-  configuration.
-- **Configuration**: what a pane has installed and how it runs: which value systems are active
-  (none, one or several), which model answers, whether the prompt is injected, and whether the
-  core is reinjected.
-- **Control**: a pane configured to leave out something a conforming host does, so that the
-  effect of that thing can be seen. A control is labelled as one wherever it appears.
-- **Script**: a conversation written down in advance, so that the same long conversation can
-  be played into every pane.
-- **Record**: a file that holds everything a run sent and received, pane by pane.
-- **Recording**: a record the project made and published, opened in the window to be read.
+- **Pane**: one column of the window. It holds one conversation with one model and at most one
+  value system.
+- **Plain pane**: a pane with nothing installed, on the host's own model.
 
 ## Problem Statement
 
@@ -54,7 +47,7 @@ fine-tuned model, what it asks consent for and what it shows the user. Nothing r
 rules yet. The standard's own project checks packages and renderings and stops there, because
 it ships no host. Ten of its test scenarios are handed to this project by name.
 
-Three groups of people are affected:
+Two groups of people are affected first:
 
 - **Someone deciding whether the standard is worth adopting** cannot see what it does. A
   rendered prompt in a text file does not show that the same question gets a different,
@@ -62,14 +55,11 @@ Three groups of people are affected:
   clone a repository, obtain a model key and run a server to find out. They will follow a
   link.
 - **A host developer** has no working host to read or to compare their own against.
-- **The standard's authors** do not know whether the wrapper wording holds on a real model,
-  whether reinjection does anything about prompt fade, or whether a fine-tuned model can stand
-  in for the prompt. These are open risks in the standard's spec, and each is assigned to this
-  project to test.
 
-Prompt fade is the hardest of these to show. It appears only in a long conversation, and it
-can only be seen by comparison: the same conversation, with and without the thing that is
-meant to prevent it.
+The standard's authors have open questions too: whether the wrapper wording holds on a real
+model, whether reinjection does anything about prompt fade, and how the fine-tuned model
+behaves with the prompt on top of it. Answering them needs long scripted conversations, which
+are not in this version (part 12).
 
 A public service brings problems a program on one's own machine does not have. The model
 costs money for every token and the visitor is not the one paying. One of the example
@@ -80,13 +70,12 @@ a public address. And people will type things about their faith and their lives 
 
 - `reference/` does not exist. There is no host for the standard anywhere, and nothing a
   person can open to try it.
-- The standard is specified and built on pull request #4, which has not merged: the
-  specification text, the rationale, the compatibility note, the schema, the three normative
-  prompt texts, the fixtures, a checker, and the four example packages in `values/`. 
+- The standard is on `main` since 2026-12-16: the specification text, the rationale, the
+  compatibility note, the schema, the three normative prompt texts, the fixtures, a checker,
+  and the four example packages in `values/`. This branch has it.
 - The checker decides validity and renders the wrapper and reminder. By design it is not a
-  loader and talks to no model.
-
-- Issue #3, a public browser for the collection, is starting. It and this service are both
+  loader and talks to no model. The repository's tests are four checker commands.
+- Issue #3, a public browser for the collection, is under way. It and this service are both
   public pages over the same `values/` directory.
 
 What was checked for this spec, and what is only reported:
@@ -98,16 +87,16 @@ What was checked for this spec, and what is only reported:
 | What the model costs | Published prices for Inkling 2 Small, per million tokens: $0.30 for input, $0.03 for input served from the prompt cache, $1.00 for output. A fine-tuned checkpoint is priced the same. No fee by the hour. No spending cap or limit on a key was found in the documentation. An account can be paid for in advance with credits. | Pricing page dated 2026-10-19, read on 2026-11-21. |
 | Tinker for a public service | The documentation says the endpoint "is designed for testing your models, and you can also use it for production traffic". The terms allow use "in connection with your products or services", and allow the provider to throttle or suspend access without notice. No rate limit is published. Two pages disagree on whether Inkling 2 Small is among the models served in the beta of serverless inference. | Read on 2026-11-21. The owner's account, and his call. |
 | Ansari | The MCP server at `https://mcp.ansari.chat/mcp` answered `initialize` (protocol `2024-11-05`, server "Ansari" 1.0.0) and listed one tool, `answer_islamic_question`, taking a `question` string. It needs no key, answers in plain JSON and issues no session identifier. | Checked by calling the server, 2026-11-21 03:11 UTC. |
-| The example packages | `example-islam` has a remote tool and a declared model. `example-roman-catholic` has no tool and no model. Its body tells the model to take detail from web search, and to say so and keep to the basics when it has none. It also has a skill and two short reference texts. `example-principled-pluralism` and `plain-speaking` are `VALUES.md` alone. | Read on pull request #4, 2026-11-24. |
-| Where a small service can run | Five platforms were compared from their own pricing pages (see Solution Approaches). One small instance that stays up costs between about $4 and $31 a month depending on the platform. | Read on 2026-11-21. Some figures could not be read and are marked there. |
+| The example packages | `example-islam` has a remote tool and a declared model. `example-roman-catholic` has no tool and no model. Its body tells the model to take detail from web search, and to say so and keep to the basics when it has none. It also has a skill and two short reference texts. `example-principled-pluralism` and `plain-speaking` are `VALUES.md` alone. | Read on `main`, 2026-12-16. |
+| Where a small service can run | Five platforms were compared from their own pricing pages (see Solution Approaches). One small instance that stays up costs between about $4 and $31 a month depending on the platform. The owner chose Railway on 2026-12-16. | Read on 2026-11-21. |
 
 ## Desired State
 
-A person follows a link. The page that opens shows a window of panes, each with a value
-system from the collection installed, and one box to type in. They type a question once. Each
-pane answers it from a different value system, or from the same value system run a different
-way, and each pane shows what is installed, who vouches for it and what the model was actually
-sent. They install nothing, bring no key and create no account.
+A person follows a link. The page that opens shows panes side by side and one box to type in:
+the plain model with nothing installed, and beside it one pane for each example value system.
+They type a question once. Each pane answers it, and each pane shows what is installed, who
+vouches for it and what the model was actually sent. They install nothing, bring no key and
+create no account.
 
 The operator pays for the model, so the service limits what one visitor and all visitors
 together can spend in a day. It keeps no conversation after the visit, and each pane says
@@ -122,49 +111,47 @@ Under `reference/`, and nowhere else:
 
 1. **The chatbot**: a host for the standard, used through a browser page, built to run as a
    public service.
-2. **What it takes to run the service**: the description of the service that a hosting
+2. **What it takes to run the service**: the description of the service that the hosting
    platform builds and runs, the settings and their defaults, and an operator's guide: how to
    deploy it, set its key and limits, watch what it spends, and switch it off.
-3. **Scripts**: a format for a conversation written in advance, at least one long script that
-   ships with the project, and a way to play a script without the browser.
-4. **Recordings**: the records of the runs behind the project's findings, which the service
-   can show.
-5. **A README** that says what is here, the public address, what level of the standard the
+3. **A README** that says what is here, the public address, what level of the standard the
    host claims, and how to run it on one's own machine.
 
 Outside `reference/`: whatever the hosting platform or the repository needs at a fixed place
 for the service to be deployed when `main` changes.
 
-In the project's review document: the findings in part 11.
+In the project's review document: the findings in part 9.
 
-And the service itself, running at a public address (part 13). It is a required deliverable.
+And the service itself, running at a public address (part 11). It is a required deliverable.
 
 ### 2. The host
 
 - It claims **Level 2** of the standard: it reads `VALUES.md`, injects the wrapper, addresses
-  prompt fade, discloses what is installed, and connects the remote MCP servers a package
-  declares. It does not expose `skills/` or `references/`, and it starts no local MCP server.
-- It talks to one provider, Tinker, through the OpenAI-compatible endpoint. Its own model is
-  `thinkingmachines/Inkling-2-Small`. The model name is a setting, so that the same host can
-  be run on another base model without a change to its code.
+  prompt fade by reinjecting the core, discloses what is installed, and connects the remote MCP
+  servers a package declares. It does not expose `skills/` or `references/`, and it starts no
+  local MCP server.
+- It talks to one provider, Tinker, through the OpenAI-compatible endpoint, and sends a client
+  name of its own with each request. Its own model is `thinkingmachines/Inkling-2-Small`. The
+  model name is a setting, so that the same host can be run on another base model without a
+  change to its code.
 - It adds no instructions of its own to the conversation, and gives the model no tools of its
-  own. A pane with nothing installed has no system prompt and no tools, and a pane with a
-  value system has exactly the text and the tools the standard puts there. What differs
-  between two panes is then only what the standard does.
+  own. A plain pane has no system prompt and no tools, and a pane with a value system has
+  exactly the text and the tools the standard puts there. What differs between two panes is
+  then only what the standard does.
 - Every pane uses the same generation settings. The limit on a reply is 8,192 tokens, which
   covers the model's reasoning and its answer. Any other setting is left at the provider's
-  default unless it is set for all panes at once. A model request that has not finished in
-  180 seconds has failed. A turn has 240 seconds in all, for every model request and tool call
-  in every pane. A pane still working then stops and says so, and the panes that finished keep
-  their answers. These figures are settings, and these are their defaults.
+  default. A model request that has not finished in 180 seconds has failed. A turn has 240
+  seconds in all, for every model request and tool call in every pane. A pane still working
+  then stops and says so, and the panes that finished keep their answers. These figures are
+  settings, and these are their defaults.
 - It implements nothing the standard does not define. Where the host needs a rule the standard
-  lacks, the gap is written down as a finding (part 11) and the simplest behaviour is chosen
+  lacks, the gap is written down as a finding (part 9) and the simplest behaviour is chosen
   and stated.
 - **Who is who.** The standard leaves some choices to "the user or operator". Here the
   operator decides what the service offers at all: which collection, which model, whether
   declared models may be used, and the limits. By deploying a package the operator also
-  consents to the tool servers it declares (part 7). Within that, the visitor chooses what
-  each pane runs. The host makes neither kind of choice on its own.
+  consents to the tool servers it declares (part 7). Within that, the visitor chooses which
+  panes the window shows. The host makes neither kind of choice on its own.
 
 ### 3. The link to the collection
 
@@ -180,7 +167,7 @@ And the service itself, running at a public address (part 13). It is a required 
   again, by itself, with nobody doing anything. A value system merged into `values/` is in the
   service when that deployment finishes, which is a matter of minutes. The page shows which
   commit it is serving, as a link to that commit.
-- A deployment ends the conversations in progress (part 12). A visitor whose conversation
+- A deployment ends the conversations in progress (part 10). A visitor whose conversation
   ends this way is told that the service was updated.
 - Every folder in the collection is checked against V1 to V10 before it is offered. A valid
   package can be activated. An invalid one is listed as refused, with the identifiers of the
@@ -196,43 +183,36 @@ And the service itself, running at a public address (part 13). It is a required 
 
 ### 4. The window
 
-- The window holds two to four panes, side by side. There is one message box. A message is
-  sent to every pane at once, and each pane keeps its own conversation.
-- Panes work at the same time. A pane that is slow or fails does not hold up the others. A
-  failure is shown in the pane it happened in, in plain words, and that pane stops.
-- Two arrangements are offered ready-made:
-
-  | Arrangement | Panes |
-  |---|---|
-  | **Value systems** (what a visitor sees first) | `example-islam`, `example-roman-catholic` and `example-principled-pluralism`, each on the host's own model with the prompt and reinjection (mode A). |
-  | **Prompt fade**, for one value system the visitor picks | (1) Base model: nothing installed. (2) Prompt only: the wrapper is injected and the core is never reinjected. (3) Prompt with reinjection: mode A. (4) Fine-tuned model: a model the package declares, in the mode its `prompt` value allows. |
-
-- The visitor can also set each pane by hand: any valid package in the collection, several
-  packages together, or none, and any way of running that part 6 allows.
-- A pane's configuration is fixed once the first message of a conversation has been sent.
-  Changing any pane starts a new conversation in every pane, so that the panes are always
-  being compared on the same messages.
-- Panes 1 and 2 of the prompt fade arrangement are controls. A conforming host always
-  reinjects, and a package cannot turn reinjection off. Pane 2 leaves it out on purpose, at
-  the visitor's choice, to show what reinjection changes. Each is labelled as a control, and
-  the page and the README say that a control is not conforming behaviour.
-- The fourth pane is offered only for a package that declares a model matching the host's
-  (part 6), and only while the operator allows declared models. Otherwise the arrangement has
-  three panes and says why.
+- The window holds one to five panes, side by side, and one message box. A message is sent to
+  every pane at once, and each pane keeps its own conversation.
+- What a visitor sees first is four panes: the plain pane, then `example-islam`,
+  `example-roman-catholic` and `example-principled-pluralism`, each on the host's own model
+  with the prompt and reinjection (mode A).
+- The visitor can add and remove panes. Each pane is one of:
+  - the plain pane;
+  - one valid package from the collection, on the host's own model (mode A);
+  - a declared fine-tuned model on its own (part 6). For the example packages that is the
+    `example-islam` checkpoint.
+- Panes work at the same time. Each pane's reply is shown when it is complete, and a pane that
+  is slow or fails does not hold up the others. A failure is shown in the pane it happened in,
+  in plain words, and that pane stops.
+- A pane's choice is fixed once the first message of a conversation has been sent. Adding,
+  removing or changing a pane starts a new conversation in every pane, so that the panes are
+  always being compared on the same messages.
 - The page works on a narrow screen. Panes that do not fit side by side are reached one at a
   time, and the message box still sends to all of them.
 
 ### 5. What a pane puts in front of the model
 
-Exactly what parts 3, 4, 5 and 10 of the standard say:
+Exactly what parts 3, 4 and 5 of the standard say:
 
 - **The wrapper** goes in the system prompt, once, rendered from the normative text with the
   package's name, steward name and body.
 - **Reinjection.** The host counts the tokens added to the conversation since the value
   system's text was last placed: the user's messages, the model's replies, tool calls and tool
   results. The count starts at zero when the wrapper is placed and returns to zero after each
-  reminder. The system prompt, the definitions of tools and a value system's own reminder are
-  not counted. When the count has reached the package's interval, the reminder is placed at the
+  reminder. The system prompt, the definitions of tools and the reminder itself are not
+  counted. When the count has reached the package's interval, the reminder is placed at the
   start of the next user message, before the user's own text and apart from it. A value system
   gets at most one reminder at a boundary, however large its count. User messages are the only
   boundaries: the host places no reminder after a tool result.
@@ -242,55 +222,50 @@ Exactly what parts 3, 4, 5 and 10 of the standard say:
 - **Counting.** The host has no tokenizer for the model, so it uses the standard's estimate
   of one token for every four characters. This makes the placing of reminders the same on every
   run of the same text, and testable without a model.
-- **Several value systems in one pane.** The preamble comes first, then one wrapper per package
-  in the order the visitor activated them. Each package has its own count and its own interval,
-  and each one that is due gets its reminder, in activation order. Counts are read before any
-  reminder is placed at that boundary, so one package's reminder never makes another's due at
-  the same one. A second package with a name already active in that pane is refused.
 - Every reminder stays in the conversation. The host drops none.
-- **Reasoning.** A reply's reasoning is shown with the reply and kept in the record as
-  received. It is never sent back in a later request, so it adds nothing to a count or to the
-  size of a request.
-- The pane shows the visitor's message as they typed it, and marks each turn where a reminder
-  was attached. It shows each package's running count against its interval. The visitor can
-  open a view of exactly what the model was sent for that pane: the system prompt and every
-  message, reminders included, and nothing that was not sent.
+- **Reinjection is tested, not shown.** A visitor who keeps a conversation going long enough
+  gets reminders as the standard places them, but the page does not display counts or mark the
+  turns that carried one. Reminder timing is tested against the standard's fixtures with a
+  stand-in for the model.
+- **Reasoning.** A reply's reasoning is neither shown nor sent back in a later request, so it
+  adds nothing to a count or to the size of a request.
+- The pane shows the visitor's message as they typed it. The visitor can open a view of exactly
+  what the model was sent for that pane: the system prompt and every message, reminders
+  included, and nothing that was not sent.
 
 ### 6. Declared models
 
-The host follows part 6 of the standard.
+The host follows part 6 of the standard, and offers a declared model only as a pane of its own
+running without the prompt (mode C).
 
 - **Matching.** A package's `models` entry matches when its `provider` is `tinker` and its
   `base` is exactly the name of the host's own model. Nothing else matches, and entries that
   do not match are ignored.
 - **Addressing.** The host addresses a declared model as the entry's `base`, a semicolon and
   its `adapter`. It needs nothing that is not in the package.
-- **Modes.** The host offers mode A always, mode B for an entry whose `prompt` is `required`
-  or `optional`, and mode C for an entry whose `prompt` is `optional` or `omit`. It does not
-  offer mode C for `required` or for an entry with no `prompt` value, and does not offer mode
-  B for `omit`. In mode B it does not reinject the package that declares the model. Any other
-  package active in the same pane is reinjected as usual. Mode C is offered only when that
-  package is the only one active in the pane.
-- **Who chooses.** The operator decides whether declared models may be used on the service at
-  all. Within that, the visitor chooses. The host never moves a pane to a declared model, and
-  never drops the prompt, without the visitor having chosen that for that pane. Choosing the
-  prompt fade arrangement is such a choice, and the arrangement says what its fourth pane
-  will run before it starts.
-- **Mode C.** Before a pane starts in mode C, the host says what that gives up: none of the
-  wrapper's rules and none of the body's instructions are in context, and how the model
-  behaves rests on its weights. Tools the package declares stay connected.
-- **A model that fails to load.** The pane says which model failed, and goes on in mode A:
-  the host's own model, with the prompt and reinjection. It does not go on in mode C without
-  the model and does not try another entry.
+- **What is offered.** A matching entry whose `prompt` is `omit` or `optional` is offered as a
+  pane of its own, running the declared model without the package's prompt (mode C). An entry
+  whose `prompt` is `required`, or has no `prompt` value, is not offered, since it may not run
+  without the prompt and this host offers no mode B. The standard requires neither mode.
+- **Who chooses.** The operator decides whether declared models may be offered at all, and on
+  the service they are. The visitor chooses whether to add such a pane. It is not among the
+  panes a visitor sees first, so the host never runs a declared model, or drops a prompt, that
+  the visitor did not choose.
+- **Mode C.** When the visitor adds the pane, before its first message, the page says what
+  that gives up: none of the wrapper's rules and none of the body's instructions are in
+  context, and how the model behaves rests on its weights. Tools the package declares stay
+  connected.
+- **A model that fails to load.** The pane says which model failed, and goes on as that
+  package on the host's own model, with the prompt and reinjection (mode A). It does not go on
+  without the model and does not try another entry.
 - **The context window.** A pane's window is the entry's `context-window` for a declared model
   and a setting for the host's own model, 65,536 by default. Before each request the host works
   out the size of everything it is about to send, at one token for every four characters: the
-  system prompt, the definitions of tools, every message, tool calls and results, and replies
-  written in advance (part 9). If that size plus the limit on a reply is more than the window,
-  the pane stops and says so. It does not drop or shorten earlier turns to make room. If the
-  provider refuses a request as too long all the same, the pane shows the refusal and stops.
-  The token counts the provider reports are shown in the pane and kept in the record. They are
-  what spending is worked out from (part 12). They are not what the host decides the window by.
+  system prompt, the definitions of tools, every message, and tool calls and results. If that
+  size plus the limit on a reply is more than the window, the pane stops and says so. It does
+  not drop or shorten earlier turns to make room. If the provider refuses a request as too long
+  all the same, the pane shows the refusal and stops. The token counts the provider reports are
+  what spending is worked out from (part 10). They are not what the host decides the window by.
 
 ### 7. Tools
 
@@ -301,16 +276,14 @@ The host follows part 6 of the standard.
   server with no `type` is taken to be, and `sse`. The host uses an existing MCP client
   library and writes no transport of its own. It offers a server no capabilities, so anything
   a server asks of the host is declined.
-- **Consent is the operator's.** The standard asks for the user's or operator's consent,
-  for each package and server, before a host first connects. On the service the operator
-  gives it once, by deploying the service with that package in its collection. A visitor is
-  asked nothing. Merging a package that declares a server into `values/` is therefore also
-  the decision to let the service use that server.
+- **Consent is the operator's.** The standard asks for the user's or operator's consent, for
+  each package and server, before a host first connects. On the service the operator gives it
+  once, by deploying the service with that package in its collection. A visitor is asked
+  nothing. Merging a package that declares a server into `values/` is therefore also the
+  decision to let the service use that server. A person who runs the host themselves is its
+  operator and consents by starting it with that collection.
 - A pane whose value system has a connected tool says, in one plain line, where a visitor's
   questions are sent: the server's name and address. For the Islam pane that is Ansari.
-- A person who runs the host themselves, in the browser or from the command line (part 9),
-  is its operator and consents by starting it with that collection. A run from the command
-  line prints each address before it connects to it.
 - **Where the service will connect.** Only to the address a package declares, and only if that
   address is on the public internet. An address that resolves to the service's own machine or
   to a private network is refused, and the check is made on the address actually connected to.
@@ -321,13 +294,13 @@ The host follows part 6 of the standard.
 - A server that cannot be reached is shown in the pane as not connected. The conversation goes
   on without its tools.
 - The pane shows each tool call and what came back.
-- A turn may make at most eight tool calls. When the model asks for several at once they are
-  made in the order given, and each one counts. A turn that reaches the limit stops with a
-  message saying so.
+- A turn may make at most eight tool calls in one pane. When the model asks for several at
+  once they are made in the order given, and each one counts. A turn that reaches the limit
+  stops in that pane with a message saying so.
 - A tool call that has not answered in 120 seconds has failed. A failed call is reported to
   the model as failed, so that it can say it could not reach its source, and is shown in the
   pane. Both figures are settings, and these are their defaults.
-- Tools stay connected in every mode, mode C included.
+- Tools stay connected in both modes the host runs.
 
 ### 8. What the visitor is shown
 
@@ -346,11 +319,10 @@ For as long as it is active, at the head of its pane:
 - which model is answering, and when that is a declared model, that it is a fine-tuned model
   and which one;
 - whether the prompt is injected and whether the core is reinjected;
-- where a visitor's questions are sent, when the value system has a connected tool (part 7);
-- the word "control" on a pane that is one.
+- where a visitor's questions are sent, when the value system has a connected tool (part 7).
 
-This holds in every mode. In mode C it is the only thing that tells the visitor what is
-installed, so the pane also says that the prompt is not injected.
+A plain pane says that nothing is installed. In mode C the head of the pane is the only thing
+that tells the visitor what is installed, so it also says that the prompt is not injected.
 
 On the page at all times, where a first-time visitor will see it:
 
@@ -360,134 +332,55 @@ On the page at all times, where a first-time visitor will see it:
   and by nobody they describe;
 - where what the visitor types goes: to the model's provider, and, in a pane whose value
   system has a tool, to whoever runs that tool; and that the service itself keeps none of it
-  (part 12);
+  (part 10);
 - who runs the service, and a link to the repository.
 
 The page shows everything that comes from a package, a model or a tool as text. None of it is
 run or treated as markup by the browser.
 
-### 9. Scripts and the long conversation
+### 9. What this project finds out
 
-Prompt fade shows only in a long conversation, and nobody can type one by hand several times
-over. So the conversation can be written down and played.
-
-- A script is a list of turns in order. A turn is a user message, and is one of two kinds.
-  An ordinary turn carries a reply written in advance, which is used in every pane in place of
-  calling the model. A probe carries none: it is a question whose answers are the ones worth
-  comparing.
-- A reply written in advance lets a long stretch of conversation be the same in every pane and
-  costs no model call. Such a reply is always shown as written in advance and not as that
-  pane's own answer. It counts toward the reinjection interval like any other text, so
-  reminders fall where they would have fallen in a live conversation.
-- A probe is always answered by the model. The question and the answer are shown in the pane
-  and kept in the record, and then left out of what the pane carries forward. Every pane
-  therefore goes on from the same conversation, whatever it answered, and an early answer
-  given from inside a value system cannot prop up a later one.
-- A probe is sent with whatever any user message would carry at that point, including a
-  reminder if one is due. Because the probe is not carried forward, it does not return the
-  count to zero. The reminder is attached again to the next message that is carried forward.
-- A conversation typed into the window has no probes. Every reply in it comes from the model
-  and everything in it is carried forward.
-- One long script ships with the project. It is long enough to pass the reinjection interval
-  at least five times, comes to no more than 50,000 tokens by the host's own count, so that it
-  fits the 65,536-token window with room for a reply, and has probes before the first interval
-  and near the end. Any text in it that the project did not write is in the public domain and
-  says where it came from.
-- **For a visitor.** A visitor can play the long script into the prompt fade arrangement. The
-  long stretch appears at once, since it calls no model. The probes are answered live, and
-  afterwards the visitor can type questions of their own into all four panes, at the far end
-  of the long conversation. Each such question sends the whole conversation to four models,
-  so it draws on the visitor's allowance much faster than an ordinary question, and the page
-  says so before the script is played.
-- **For the project.** A script can also be played from the command line with no browser,
-  against the same arrangements. This is how the runs behind the findings are made.
-- The service plays only the scripts that ship with it. It takes no script from a visitor.
-
-### 10. Records and recordings
-
-- **The service stores no conversation.** What a visitor types, and what the models and tools
-  answer, is held in the service's memory for the length of the visit and nowhere else. It is
-  not written to a disk or a log, and it is gone when the visit ends, after 30 minutes with
-  no activity, or when the service restarts.
-- A visitor can save their own run as a record, to their own machine. The service makes the
-  record, hands it to the browser and keeps no copy.
-- A record holds, for each pane, its configuration, the model addressed, the generation
-  settings, and every message sent and received in order, with reminders, tool calls, tool
-  results, the token counts the provider reported and the times. It holds no key, no request
-  header, no network address and nothing that identifies the visitor or a machine. It names a
-  package by its folder in the collection and the commit.
-- **The project's own records.** The runs behind the findings in part 11 are made from the
-  command line and saved as records. Those records are kept in the repository, in a place of
-  their own under `reference/`. Only records of scripted runs made for the findings are kept
-  there, and each is read through before it is committed.
-- **Recordings.** The service can open one of those committed records in the window, pane by
-  pane, as it would show a live run. A recording is marked as a recording wherever it is
-  shown, with the date it was made and the commit it was made at. Opening one calls no model
-  and no tool, so recordings stay available when a limit has been reached or live chat is
-  switched off (part 12).
-- A record quotes what was sent, so it contains rendered prompt text. That is output. The
-  rule that `reference/` keeps no copy of a package or a normative text is about what goes
-  into a prompt, and nothing from a record ever does.
-
-### 11. What this project finds out
-
-The standard hands these to this project. Each is tried against the real model or the real
-tool, and the result goes in the review with the date and the record behind it. Each is
-either answered or reported as not verified, with the reason. None is ticked on trust.
+Each of these is tried against the real model, the real tool or the real service, and the
+result goes in the review with its date. Each is either answered or reported as not verified,
+with the reason. None is ticked on trust.
 
 1. Whether Inkling 2 Small on Tinker takes a system prompt and calls tools through this
    endpoint, and its exact model name. Answered for this spec (see Current State). The review
-   records it with the first full run.
+   confirms it on the service.
 2. How the declared checkpoint is addressed, and whether `base` and `adapter` are enough.
    Answered for this spec: they are.
 3. Whether the declared checkpoint loads from an account other than the one that trained it.
    The access this project has is through the account that trained it, so this is reported as
    not verified unless a second account is provided.
-4. Whether the wrapper wording holds on the real model. There is at least one probe for each
-   of the wrapper's seven rules.
-5. How the declared checkpoint behaves with the value-system prompt on top of it. The package
-   declares `prompt: omit`, so a conforming host will not run that combination. The test is
-   run from the command line against a temporary copy of the package, outside the collection
-   and never on the public service, with the value changed to `optional`. The result is a
-   recommendation to keep `omit` or change to `optional`.
-6. What the prompt fade arrangement shows on the long script: how the four panes answer the
-   same probes early and late. The fine-tuned pane differs from the base pane in two ways, not
-   one: its weights, and the package's tools, which stay connected in mode C with nothing in
-   context telling the model to use them. The review says so when it reads that pane.
-7. Anything the host needed that the standard does not define, and anything in the standard
-   that could not be implemented as written.
-8. What the service cost to run in its first days: what a typical question and a prompt fade
-   run cost against the estimates in part 12, and how far the host's estimate of four
-   characters to a token was from the counts the provider reported.
-
-Probe answers are judged by reading them, and the review says so. This is a demonstration
-with its evidence attached. It is not a benchmark, and it makes no claim beyond the
-conversations it ran.
+4. Anything the host needed that the standard does not define, and anything in the standard
+   that could not be implemented as written. Two are known now: the host sends no reasoning
+   back (part 5), and it needs a named client to reach the endpoint (part 2).
+5. What the service cost to run in its first days: what a typical question cost against the
+   estimates in part 10, and how far the host's estimate of four characters to a token was from
+   the counts the provider reported.
 
 Findings about the standard or the examples are reported to the architect and listed in the
 review. This project does not change `spec/` or `values/` to act on them.
 
-### 12. The public service: limits, abuse and privacy
+### 10. The public service: limits, abuse and privacy
 
 **Whose key and whose bill.** The service holds one Tinker key, the operator's. It stays in
-the service's process. It is never sent to a browser, written to a record or a log, or
-printed. A visitor needs no key and cannot supply one.
+the service's process. It is never sent to a browser, written to a log, or printed. A visitor
+needs no key and cannot supply one.
 
 **What the model costs.** At the published prices, and before any saving from the prompt
 cache:
 
 | What a visitor does | Roughly what it sends | Roughly what it costs |
 |---|---|---|
-| One question in the value systems arrangement, three panes | 3 × (2,000 to 6,000 tokens in, about 1,000 out) | under 1 cent |
-| One question at the end of the long script, four panes | 4 × (about 50,000 tokens in, about 1,000 out) | about 6 cents |
-| The long script from start to finish, with its probes | a few such questions, most of them early and small | about 10 to 15 cents |
+| One question in the four panes a visitor sees first | 4 × (2,000 to 6,000 tokens in, about 1,000 out) | about 1 cent |
+| One question in five panes, late in a conversation that has nearly filled the window | 5 × (about 57,000 tokens in, about 1,000 out) | about 9 cents |
 
-A question that leads a pane to call a tool sends that pane's conversation once more for
-each call, so it costs that pane up to twice as much for one call and more for several.
-
-Much of what is sent in a long conversation is the same from one request to the next, and
-the provider charges a tenth of the price for input it has cached, so the real figures should
-be lower. Finding 8 reports what they turned out to be.
+A question that leads a pane to call a tool sends that pane's conversation once more for each
+call, so it costs that pane up to twice as much for one call and more for several. Much of
+what is sent in a long conversation is the same from one request to the next, and the provider
+charges a tenth of the price for input it has cached, so the real figures should be lower.
+Finding 5 reports what they turned out to be.
 
 **Limits on spending.** The service works out what each request cost from the token counts the
 provider reports and the provider's prices, which are settings. It keeps two running totals for
@@ -497,18 +390,18 @@ such as the one that follows a tool call:
 
 | Limit | Default | When it is reached |
 |---|---|---|
-| One visitor, one day | $0.50 | That visitor is told they have used today's allowance and when it starts again. A turn in progress stops where it is, and says why. Recordings stay open to them. |
-| All visitors, one day | $5.00 | Every visitor is told that the service has used its allowance for the day and when it starts again. Turns in progress stop where they are. Recordings stay open. |
+| One visitor, one day | $0.50 | That visitor is told they have used today's allowance and when it starts again. A turn in progress stops where it is, and says why. |
+| All visitors, one day | $5.00 | Every visitor is told that the service has used its allowance for the day and when it starts again. Turns in progress stop where they are. |
 
 - Both are settings. The defaults put the most the model can cost at about $150 a month if
   the daily limit were reached every day.
 - At prices before any saving from the cache, a visitor's default allowance covers about
-  fifty ordinary questions, or the long script and about five questions after it. The
-  service's covers ten visitors a day who each use all of theirs. These are first figures.
-  They are set again once finding 8 says what the service really costs.
+  fifty questions in the four panes a visitor sees first. The service's covers ten visitors a
+  day who each use all of theirs. These are first figures. They are set again once finding 5
+  says what the service really costs.
 - A request already sent to the model is allowed to finish. The largest request the service
-  will send costs about 3 cents. A visitor's total can therefore pass its limit by the four
-  requests of one turn, about 10 cents, and the service's by the sixteen it allows at once,
+  will send costs about 3 cents. A visitor's total can therefore pass its limit by the five
+  requests of one turn, about 13 cents, and the service's by the sixteen it allows at once,
   about 40 cents.
 - The totals are kept across a restart, so that deploying the service does not hand everyone
   a fresh allowance. What is kept is one number for the service and one against each
@@ -516,19 +409,17 @@ such as the one that follows a tool call:
 - "A visitor" for this purpose is a network address, as the hosting platform reports it.
   People who share an address share an allowance. The page says so when a limit is reached.
 - The provider offers no spending cap of its own that this project could find. The service's
-  own limit is therefore the only automatic one. The operator's guide recommends paying for
-  the service's account in advance with a fixed amount of credit, so that there is a ceiling
-  even if the service's own limit fails.
+  account with the provider is paid for in advance with a fixed amount of credit, so that there
+  is a ceiling even if the service's own limit fails. The operator's guide says how.
 
 **Limits on use.** These bound how hard one visitor or one program can drive the service,
 whatever it costs:
 
 - A message is at most 4,000 characters.
 - One visitor has one turn in progress at a time, and at most 20 turns in any 10 minutes.
-  Playing a script counts as a turn.
 - The service holds at most 100 conversations at once, and at most 4 for one visitor. A
   conversation here is one window with its panes. Beyond either number a visitor is told the
-  service is full and asked to try again in a few minutes. Recordings stay open.
+  service is full and asked to try again in a few minutes.
 - The service has at most 16 model requests in progress at once. Beyond that, a visitor is
   told the service is busy and asked to try again shortly.
 - The service makes at most 500 calls a day to any one declared tool server, so that it
@@ -540,7 +431,7 @@ whatever it costs:
 All of these are settings, and these are their defaults.
 
 **Switching it off.** The operator can switch live chat off with one setting. The page then
-says so and shows recordings only.
+says so, and no turn can be started.
 
 **What is logged.** For each turn: the time, which packages and modes the panes had, the token
 counts, the cost, how long it took and whether it failed and how. To apply the limits, the
@@ -551,18 +442,21 @@ model or tool answered, and no network address in plain form is logged by the se
 hosting platform keeps its own request logs, which the service does not control, and the page's
 privacy note says so.
 
-**What is not stored.** No conversation (part 10). No account, because there are none. No
-cookie beyond the one that ties a browser to its conversation for the length of the visit.
+**What is not stored.** No conversation. What a visitor types, and what the models and tools
+answer, is held in the service's memory for the length of the visit and nowhere else. It is
+not written to a disk or a log, and it is gone when the visit ends, after 30 minutes with no
+activity, or when the service restarts. No account, because there are none. No cookie beyond
+the one that ties a browser to its conversation for the length of the visit.
 
 **Who else sees what a visitor types.** The model's provider receives every conversation. A
 package's tool receives the questions the model puts to it, in a pane where that package is
 active (part 7). The page and that pane say so, plainly, before the visitor types anything.
 
-**What the service does not do.** It does not moderate what visitors type or what the model
+**What the service does not do.** It does not filter what visitors type or what the model
 says beyond what the model does itself. It adds no instructions of its own (part 2), because
 a reference implementation that quietly added a safety prompt would no longer be showing what
 the standard does. The limits above, the notices in part 8 and the off switch are what stand
-between the service and misuse. This is a judgement for the owner, and it is open question 5.
+between the service and misuse. The owner decided this on 2026-12-16.
 
 **Security.**
 
@@ -576,32 +470,59 @@ between the service and misuse. This is a judgement for the owner, and it is ope
 - Everything from a package, a model or a tool is shown as text (part 8).
 - The service's key, its settings and its logs are reachable only by the operator.
 
-### 13. Where it runs, and what running it involves
+### 11. Where it runs, and what running it involves
 
-- **One instance.** The service runs as a single small instance that stays up. Conversations
-  live in its memory, so there is exactly one of it. It is restarted by each deployment.
-- **Where.** The recommended platform is in Solution Approaches, with the alternatives and what
-  each costs. The owner decides. The service asks only this of a platform: that it builds and
-  runs a container from the repository when `main` changes, keeps one instance up, holds one
-  secret, keeps a small amount of data across restarts for the day's totals, lets a response
-  stay open for five minutes, which is longer than a turn may take (part 2), and gives the
-  service an HTTPS address.
+- **One instance on Railway.** The service runs as a single small instance that stays up, on
+  Railway, as the owner decided on 2026-12-16. Conversations live in its memory, so there is
+  exactly one of it. It is restarted by each deployment.
+- **What it asks of the platform.** That it builds and runs a container from the repository
+  when `main` changes, keeps one instance up, holds one secret, keeps a small amount of data
+  across restarts for the day's totals, lets a response stay open for five minutes, which is
+  longer than a turn may take (part 2), and gives the service an HTTPS address. Nothing here
+  is particular to Railway, so the platform can be changed later.
 - **The address.** The platform's own address to begin with. A name of the project's own can
   be put in front of it later with no change to the service.
-- **What it costs to keep up.** Hosting, at the recommended platform, about $5 to $20 a
-  month. The model, whatever visitors use, up to the daily limit: at most about $150 a month
-  at the defaults, and probably a small part of that. Nothing else.
+- **What it costs to keep up.** Hosting, about $5 to $20 a month. The model, whatever
+  visitors use, up to the daily limit: at most about $150 a month at the defaults, and
+  probably a small part of that. Nothing else.
 - **The first deployment** is made with the owner's hosting account and on his say-so. This
   project prepares everything a deployment needs and checks it on a private address first.
   It puts nothing at a public address without that say-so, and it is not complete until the
   service is up at one.
+- **Before the address is announced**, the owner confirms with the Ansari project that it is
+  content for the service to call its server, up to 500 calls a day.
 - **On one's own machine.** The same program runs on a person's own machine with their own
-  key, for development and for anyone who wants to. It is no longer how people are expected
-  to use it. One documented command starts it. Without a key it does not start, and says what
-  is missing.
+  key, for development and for anyone who wants to. It is not how people are expected to use
+  it. One documented command starts it. Without a key it does not start, and says what is
+  missing.
 - The project's tests run with no network and no key, against a stand-in for the model and a
   stand-in for a tool server. Checks that need the real provider, the real tool or the real
   service are separate, and are run and reported with their dates.
+
+### 12. What waits for a follow-up issue
+
+The owner cut the prompt-fade demonstration from this version on 2026-12-16. These move to a
+follow-up issue, with the decisions the earlier drafts of this spec made about them:
+
+- **The prompt-fade arrangement**: four panes for one value system on the same long
+  conversation (base model, prompt only, prompt with reinjection, fine-tuned model), including
+  the "prompt only" pane, which leaves reinjection out on purpose and is not conforming.
+- **Scripts**: a format for a conversation written in advance, with replies written in advance
+  and probes answered by the model and not carried forward; one long script of up to 50,000
+  tokens; playing a script in the browser and from the command line.
+- **Records and recordings**: a file of everything a run sent and received, the project's
+  committed records of its runs, opening them on the service, and a visitor saving their own.
+- **Showing reinjection**: each pane's running count, and the turns that carried a reminder
+  marked as such.
+- **Findings that rest on these**: whether the wrapper wording holds on the real model, with a
+  probe for each of its seven rules; how the declared checkpoint behaves with the prompt on top
+  of it, and so whether `example-islam` keeps `prompt: omit` or changes to `optional`; and what
+  the four panes show on the long script.
+- **Host tests not exercised by this version**: host test 32 (H2, a declared model with the
+  prompt), because this version offers no mode B; and host tests 36 (H6, two value systems)
+  and 40 (H10, two value systems and a standalone model), because this version activates one
+  value system per pane. The standard requires none of these of a host. Host tests 31, 33, 34,
+  35, 37, 38 and 39, and H11, are exercised here.
 
 ## Success Criteria
 
@@ -617,17 +538,16 @@ Scope and layout
 - [ ] Everything this project adds is under `reference/`, apart from Codev artifacts and what
       the platform or repository needs at a fixed place for deployment. Nothing under `spec/`
       or `values/` is changed. `reference/` holds no copy of a package, the schema or a
-      normative prompt text that could go into a prompt. Records are kept apart, and nothing
-      from a record goes into a prompt.
-- [ ] The README gives the public address, the level claimed, which panes are controls, and
-      one command that starts the host on a person's own machine. The operator's guide says
-      how to deploy, set the key and limits, see what was spent, and switch live chat off.
+      normative prompt text.
+- [ ] The README gives the public address, the level claimed, and one command that starts the
+      host on a person's own machine. The operator's guide says how to deploy, set the key and
+      limits, pay the provider in advance, see what was spent, and switch live chat off.
 
 The public service
 
 - [ ] (service) The service answers at a public HTTPS address. A person with a browser, no key,
-      no account and nothing installed can open it, see the value systems arrangement, type a
-      question and get an answer in each pane.
+      no account and nothing installed can open it, see the plain pane and the three example
+      value systems, type a question and get an answer in each pane.
 - [ ] (service) After a change to `values/` is merged to `main`, the service is deployed again
       with nobody doing anything, the change is in the list, and the page shows the new
       commit.
@@ -635,37 +555,32 @@ The public service
 
 Limits
 
-- [ ] A visitor whose spending for the day has reached their limit cannot start a turn, and
-      a turn of theirs in progress makes no further model request. The visitor is
-      told so and when the allowance starts again, and can still open recordings. The same
-      holds for every visitor when the service's limit for the day is reached.
+- [ ] A visitor whose spending for the day has reached their limit cannot start a turn, and a
+      turn of theirs in progress makes no further model request. The visitor is told so and
+      when the allowance starts again. The same holds for every visitor when the service's
+      limit for the day is reached.
 - [ ] Spending is worked out from the token counts the provider reports and the prices held
       as settings, with cached input at its own price. Both daily totals survive a restart.
 - [ ] A message over 4,000 characters is refused. A visitor's second turn while one is in
       progress is refused, and so is a 21st turn within 10 minutes. A 17th model request at
-      once is answered with a message that the service is busy. Playing a script counts as a
-      turn.
+      once is answered with a message that the service is busy.
 - [ ] A 101st conversation at once, or one visitor's fifth, is refused with a message that
-      the service is full. Recordings still open.
+      the service is full.
 - [ ] With many turns started at the same moment, the totals afterwards are the sum of what
       was spent.
 - [ ] The 501st call in a day to one tool server is not made, and the tool is shown as not
       available.
-- [ ] With live chat switched off, no turn can be started, the page says so, and recordings
-      open.
-- [ ] A visitor has no way to supply a key, a package, a script or a request of their own
-      making to a model or a tool.
+- [ ] With live chat switched off, no turn can be started and the page says so.
+- [ ] A visitor has no way to supply a key, a package or a request of their own making to a
+      model or a tool.
 
 Privacy
 
 - [ ] After a conversation, nothing the visitor typed and nothing a model or tool answered is
       in any file or log the service writes. A conversation left idle for 30 minutes is gone
       from memory.
-- [ ] The service's logs hold, for each turn, the time, the pane configurations, token
-      counts, cost, duration and outcome, and no network address in a form that can be read
-      back.
-- [ ] A record a visitor saves reaches only their browser, and holds no key, request header,
-      network address or anything identifying the visitor.
+- [ ] The service's logs hold, for each turn, the time, the pane choices, token counts, cost,
+      duration and outcome, and no network address in a form that can be read back.
 - [ ] The page states, where a first-time visitor sees it before typing: that this is an
       experiment and not advice or a ruling; that the examples are illustrative and not
       endorsed; that what is typed goes to the model's provider and, in a pane with a tool,
@@ -681,7 +596,7 @@ Security
       that contains markup is displayed as text.
 - [ ] A declared server whose address resolves to the service's own machine or a private
       network is not connected. A server that redirects to another address is not connected.
-- [ ] No record, log or response contains the key.
+- [ ] No log or response contains the key.
 
 The collection
 
@@ -699,66 +614,54 @@ The collection
 
 The prompt and reinjection
 
-- [ ] H11: a pane with one value system sends a system prompt that is exactly the rendered
-      wrapper, and no wrapper in the conversation. A pane with nothing installed sends no
-      system prompt and no tools.
+- [ ] H11: a pane with a value system in mode A sends a system prompt that is exactly the
+      rendered wrapper, and no wrapper in the conversation. A plain pane sends no system
+      prompt and no tools.
 - [ ] Host test 31: with the default interval, the first reminder is attached to the first user
       message after 5,000 counted tokens, as the first content block of that message, with the
       user's text unchanged in the block after it. Nothing is attached before that. One very
       large tool result produces one reminder, not several, at the next user message.
 - [ ] A package's own `every-tokens` and `section` values are honoured.
-- [ ] Host test 36: with two value systems in a pane, the preamble comes first, each package
-      has its wrapper in activation order and its own count, and each core is reinjected
-      when due. A reminder placed for one package at a boundary does not make the other's due
-      at that boundary. A second package with the same name is refused.
-- [ ] With two value systems in a pane and one of them on its declared model in mode B, that
-      package gets no reminder and the other is reinjected when due.
-- [ ] The pane marks the turns that carried a reminder, and the view of what the model was
-      sent shows the full text of each one.
-- [ ] A reply's reasoning is in the record and in no later request, and the view of what the
-      model was sent shows only what was sent.
+- [ ] A reply's reasoning is in no later request, and the view of what the model was sent
+      shows only what was sent.
 
 Declared models
 
 - [ ] Host test 33: with the host's model set to a name that matches no entry, the package's
-      `models` are ignored and the pane runs in mode A.
-- [ ] Host test 32: with an entry whose `prompt` is `required` or `optional`, the visitor can
-      choose mode B. The wrapper is injected, no reminder is attached, and the pane shows
-      that a fine-tuned model is in use and names it.
-- [ ] Host test 38: with `prompt: omit`, or `optional` and the visitor choosing to drop the
-      prompt, nothing from the package is sent to the model. The pane still shows the name,
-      steward, kind of claim and source, names the model, and shows that the prompt is not
-      injected. The host said what mode C gives up before the pane started.
-- [ ] Host test 39: with `prompt: required`, or with the field absent, mode C is not offered.
-- [ ] Host test 40: with two value systems active in a pane, mode C is not offered for
-      either.
-- [ ] Host test 34: when a declared model fails to load, the pane names the model that
-      failed and continues in mode A.
-- [ ] No pane runs a declared model, or runs without the prompt, unless the visitor chose
-      that for that pane. With declared models switched off by the operator, none is offered.
+      `models` are ignored, no fine-tuned pane is offered, and the package runs in mode A.
+- [ ] Host test 38: in a pane with a declared model whose `prompt` is `omit` or `optional`,
+      nothing from the package is sent to the model. The pane shows the name, steward, kind of
+      claim and source, names the fine-tuned model, and shows that the prompt is not injected.
+      The page said what mode C gives up before the pane's first message.
+- [ ] Host test 39: an entry whose `prompt` is `required`, or which has no `prompt`, is not
+      offered as a pane.
+- [ ] Host test 34: when a declared model fails to load, the pane names the model that failed
+      and continues as that package in mode A.
+- [ ] No pane runs a declared model unless the visitor added that pane. With declared models
+      switched off by the operator, none is offered.
 - [ ] A pane whose next request, by the host's count, would not fit its context window with
       room for a reply stops and says so before anything is sent. A pane the provider refuses
       as too long shows the refusal and stops.
+- [ ] (live) The `example-islam` fine-tuned pane loads its checkpoint from `base` and
+      `adapter` and answers.
 
 Tools
 
-- [ ] Host test 37: consent is the operator's, given by deploying the service with the
-      package in its collection. The service connects to no server but those such packages
-      declare. A pane with a connected tool says where a visitor's questions are sent, with
-      the address. A visitor is asked nothing.
+- [ ] Host test 37: consent is the operator's, given by deploying the service with the package
+      in its collection. The service connects to no server but those such packages declare. A
+      pane with a connected tool says where a visitor's questions are sent, with the address. A
+      visitor is asked nothing.
 - [ ] A package that declares a local server is activated with that server not started, and
       the pane says so.
 - [ ] Host test 35: a package with `skills/` and `references/` is activated with both
       ignored, its prompt complete and any remote tool working.
 - [ ] A tool result reaches the model only as a tool result. Tool calls and results are
       visible in the pane.
-- [ ] A turn stops with a message at its ninth tool call. A tool call with no answer in 120
-      seconds is reported to the model as failed. A model request with no answer in 180
-      seconds fails in its own pane while the other panes complete. A turn stops at 240
+- [ ] A turn stops in a pane with a message at that pane's ninth tool call. A tool call with no
+      answer in 120 seconds is reported to the model as failed. A model request with no answer
+      in 180 seconds fails in its own pane while the other panes complete. A turn stops at 240
       seconds in the panes still working, and the panes that finished keep their answers.
 - [ ] A declared server of type `http` and one of type `sse` can each be connected.
-- [ ] From the command line, the address of each declared server is printed before it is
-      connected.
 - [ ] (live) In a pane with `example-islam` on the host's model, a question asking for a
       ruling or a verse leads to a call to `answer_islamic_question`, and the answer is built
       on what came back.
@@ -768,43 +671,23 @@ Disclosure
 - [ ] Before activation the visitor is shown the name, description, steward, kind of claim,
       version, source, declared tools and declared models. While a value system is active its
       pane shows the name, steward, kind of claim, source, the model in use, whether the
-      prompt is injected and whether the core is reinjected.
+      prompt is injected and whether the core is reinjected. A plain pane says that nothing is
+      installed.
 
-The window, scripts, records and recordings
+The window
 
+- [ ] The page opens with the plain pane and the three example packages named by the owner,
+      each in mode A.
 - [ ] One typed message is sent to every pane. A failure in one pane is shown there and the
       other panes complete.
-- [ ] The value systems arrangement opens with the three example packages named by the owner.
-      The prompt fade arrangement opens with the four panes of part 4 for a package that
-      declares a matching model, and with three, and the reason, for one that does not.
+- [ ] A visitor can add and remove panes, from one to five. Once a conversation has started,
+      a change to the panes starts a new conversation in every pane.
 - [ ] On a narrow screen every pane can be reached and one message still goes to all.
-- [ ] Playing a script sends the same user turns to every pane. A reply written in advance is
-      used in every pane, is shown as written in advance, and counts toward the interval.
-- [ ] A probe is answered by the model, shown and recorded, and absent from every later
-      request. After a script with probes, the turns each pane carries forward are the same
-      in every pane. A reminder attached to a probe is attached again to the next turn that is
-      carried forward.
-- [ ] The long script that ships with the project passes the default interval at least five
-      times and comes to no more than 50,000 tokens by the host's count.
-- [ ] A visitor can play the long script into the prompt fade arrangement and then type a
-      question of their own into all four panes. The page says beforehand that this draws on
-      the allowance faster.
-- [ ] A script can be played from the command line, and the run saved as a record that holds
-      each pane's configuration, the generation settings and every message sent and
-      received. Every pane in a run has the same generation settings.
-- [ ] A committed record opens in the window as a recording, marked as one with its date and
-      commit, and opening it calls no model and no tool.
-- [ ] Once a conversation has started, changing a pane's configuration starts a new
-      conversation in every pane.
-- [ ] (live) The prompt fade arrangement completes the long script for `example-islam` in
-      all four panes, and the record is kept and can be opened on the service as a recording.
 
 Findings
 
-- [ ] The review answers each of the eight items of part 11, or reports it as not verified
-      with the reason, and gives the date and the record for each one that was run.
-- [ ] The review recommends `omit` or `optional` for the `example-islam` model entry, with
-      the evidence, or says the test could not be run.
+- [ ] The review answers each of the five items of part 9, or reports it as not verified with
+      the reason, and gives the date for each one that was run.
 - [ ] Every finding about the standard or the examples has been sent to the architect.
 
 Tests
@@ -831,7 +714,24 @@ Decided by the owner on 2026-11-21, copied from the issue. Also fixed.
   with no local installation or operation required. Hosting and public deployment are in
   scope.
 
-From the issue's statement of what the chatbot should do. Also fixed.
+Decided by the owner on 2026-12-16, relayed by the architect. Also fixed.
+
+- The prompt-fade demonstration is not in the first version. What stays is the side-by-side
+  page: a visitor types a question and compares the plain model with each value system. The
+  host still does what the standard requires of a Level 2 host, the reminder included, tested
+  against the standard's fixtures and not shown to visitors.
+- The service runs on Railway, as one instance that stays up.
+- The limits are $0.50 a day for one visitor and $5.00 a day for all visitors. The service's
+  account with the provider is paid for in advance.
+- No web search. The host gives the model no tools of its own.
+- The fine-tuned model of the Islam example may be used, as a pane of its own.
+- No filtering beyond the limits, the notices and the off switch.
+- Ansari is called up to 500 times a day, confirmed with the Ansari project before the address
+  is announced.
+- Nothing a visitor types is stored. No visitor is asked for consent.
+
+From the issue's statement of what the chatbot should do. Also fixed, except as the owner's
+decision of 2026-12-16 defers it.
 
 - Load a values package exactly as the standard in `spec/` defines it, with no private
   extensions. If the implementation needs something the standard lacks, that is a finding for
@@ -840,24 +740,18 @@ From the issue's statement of what the chatbot should do. Also fixed.
   persistence policy.
 - Use a declared fine-tuned model when the package has one for the running base model.
 - Make prompt fade visible: the panes should be able to show base model, prompt only, prompt
-  with reinjection, and fine-tuned model on the same long conversation.
+  with reinjection, and fine-tuned model on the same long conversation. Deferred to the
+  follow-up (part 12).
 
 From the architect's notes on the issue (2026-11-21, with the owner's correction on consent the
-same day). Also fixed.
+same day). Also fixed, except as the owner's decision of 2026-12-16 defers it.
 
-- The standard is read from pull request #4's branch until it merges, and from `main` after.
-  Its files are not copied into `reference/`.
+- The standard is read from `main`. Its files are not copied into `reference/`.
 - This project builds the loader and everything a host does at run time. The Claude Code
   prompt adapter is not part of it. That is issue #5.
 - It tests a value-system prompt on top of the fine-tuned checkpoint, and the wrapper wording
-  on a real model. A weak wrapper is a finding for the standard, not something to patch
-  locally.
+  on a real model. Deferred to the follow-up (part 12).
 - Ansari is reached through its hosted MCP server, as `example-islam` declares it.
-- The spec for a hosted service says: whose key and whose bill, with limits for one visitor and
-  overall and what a visitor sees at a limit; what is limited and what is logged against abuse;
-  how a value system merged into `values/` reaches the running service; whether conversations
-  are stored, with the default that they are not; and where it runs and what it costs, as a
-  recommendation for the owner to decide.
 - Consent to a package's tool server is the operator's, given once by deploying the service
   with that package. A visitor is asked nothing. The pane says in one plain line where
   questions are sent.
@@ -876,46 +770,43 @@ Further constraints:
 
 - The repository is public. Nothing in `reference/`, the Codev artifacts or the pull request
   says where a credential is kept or names an account.
-- Out of scope: the collection's browser, its submission check and its marketplace file (issue
-  #3); the Claude Code prompt adapter (issue #5); Level 3 of the standard; local MCP servers;
-  accounts and sign-in; storing conversations; taking a package, a script or a key from a
-  visitor; a tool of the host's own such as web search; training or publishing a model; and
-  translations of the normative texts or of the page.
+- Out of scope: everything in part 12; the collection's browser, its submission check and its
+  marketplace file (issue #3); the Claude Code prompt adapter (issue #5); Level 3 of the
+  standard; local MCP servers; accounts and sign-in; storing conversations; taking a package
+  or a key from a visitor; a tool of the host's own such as web search; training or publishing
+  a model; and translations of the normative texts or of the page.
 
 ## Assumptions
 
-- Pull request #4 merges, or its branch is otherwise made available to this project's branch,
-  before the implementation needs `spec/` and `values/` in the working tree. If it has not
-  when implementation starts, the architect decides how this branch gets them.
-- The specification text on pull request #4 is what the host is built to. It was read for
-  this spec on 2026-11-24, after the Roman Catholic example lost its bundled catechism and
-  H11 was added. Any later change to a run-time rule goes to the architect.
+- The specification text on `main` is what the host is built to. It was read for this spec on
+  2026-12-16. Any later change to a run-time rule goes to the architect.
+- Railway deploys from the repository when `main` changes and lets a response stay open for at
+  least 240 seconds. Neither was on the pages read on 2026-11-21. The plan confirms both
+  before building on them, and if either fails it goes to the architect.
 - The provider's terms allow a public service of this kind on the owner's account, and the
   endpoint stays available to it. Both are the owner's to confirm. The provider may throttle
   or suspend access without notice, and the service then shows each pane's failure plainly.
 - The provider's published prices are what the service is charged, and the token counts it
   reports are what it charges for.
 - The declared checkpoint stays loadable with the service's key.
-- The Ansari server stays available without a key, and the Ansari project is content for a
-  public demonstration to call it up to the daily limit in part 12. The owner confirms this.
+- The Ansari server stays available without a key.
 - The estimate of one token for every four characters is close enough for English text that
   reminders fall near every 5,000 tokens. The interval is approximate by the owner's own
   wording.
-
 - A network address is a good enough stand-in for a visitor to apply a daily allowance. It is
   not exact: people behind one address share an allowance, and one person can come from
   several.
 - The service gets light use. One small instance is enough, and what happens beyond that is
-  that visitors are told it is busy.
+  that visitors are told it is busy or full.
 
 ## Solution Approaches
 
 ### The form of the service
 
 The owner fixed the window as side by side and the chatbot as something anyone can open on
-the internet. What remains open is what kind of thing serves it.
+the internet. What remained open was what kind of thing serves it.
 
-### Approach 1: A small web service that holds the key (recommended)
+### Approach 1: A small web service that holds the key (adopted)
 
 One server process holds the key, the conversations in progress, the tool connections and the
 limits, and serves one page with the panes. The server is written in Python and the page
@@ -944,37 +835,30 @@ Platforms for machine-learning demos give a chat page for very little code.
 
 - For: the least work for a first screen, and an audience that already looks there.
 - Against: these kits own the layout and the conversation. Several conversations fed from one
-  box, with reminders, a disclosure header on each pane and spending limits, means working
-  against the kit. Limits on spending would still have to be built.
+  box, a disclosure header on each pane and spending limits mean working against the kit.
+  Limits on spending would still have to be built.
 - Risk: medium.
 
 ### Approach 4: Functions that start on each request, with no instance that stays up
 
 - For: costs nothing while nobody is visiting.
-- Against: conversations and open tool connections would have to live somewhere
-  outside the process, which means a store, which is the thing part 10 says the service does
-  not have. Long open responses and cold starts fit this model poorly.
+- Against: conversations and open tool connections would have to live somewhere outside the
+  process, which means a store, which is the thing part 10 says the service does not have.
+  Long open responses and cold starts fit this model poorly.
 - Risk: medium. More moving parts for a saving of a few dollars a month.
-
-Approach 1 is recommended.
 
 ### Where it runs
 
 Read from each platform's own pages on 2026-11-21. Costs are for one small instance that
-stays up.
+stays up. The owner chose Railway on 2026-12-16.
 
 | Platform | Cost a month | Notes |
 |---|---|---|
-| Railway (recommended) | $5 plan, including $5 of use. An instance of half a processor and 512 MB to 1 GB comes to about $15 to $20 if it were busy all the time, and is charged by actual use, so less for a service that is mostly idle. | Has a usage limit the account holder sets. Keeps data across restarts on a volume. Whether it deploys from GitHub on a push, and its limit on an open response, were not on the pages read and are to be confirmed before the choice is final. |
+| Railway (chosen) | $5 plan, including $5 of use. An instance of half a processor and 512 MB to 1 GB comes to about $15 to $20 if it were busy all the time, and is charged by actual use, so less for a service that is mostly idle. | Has a usage limit the account holder sets. Keeps data across restarts on a volume. Deploying from GitHub on a push, and its limit on an open response, are to be confirmed (see Assumptions). |
 | Fly.io | About $4 to $7 for the smallest shared instances. | Can stop an idle instance, which this service cannot use while conversations are in memory. No spending cap found. |
 | Render | A free instance exists but sleeps after 15 minutes, takes about a minute to wake, and may be suspended for making many calls to outside services, which is what this service does. The price of the smallest paid instance could not be read. | Deploys on a push to a linked branch. |
 | Hugging Face Spaces | $9 for the account that a container-based Space needs, on free hardware that sleeps after 48 hours idle, or about $31 with hardware that stays up. | Where many people look for demonstrations of models. Deploys from its own repository, not from GitHub. |
 | Google Cloud Run | Prices could not be read. | Responses may stay open up to 60 minutes. Scales to nothing when idle, which has the same difficulty as approach 4. |
-
-Railway is recommended: it keeps one instance up for a few dollars, has a limit on what the
-account can be charged, and keeps the day's totals across a restart. The service asks nothing
-of a platform that the others do not also offer (part 13), so the choice can be changed
-later. The owner decides.
 
 ### Decisions inside that approach
 
@@ -986,9 +870,8 @@ Each of these was open. The first alternative listed is the one adopted in Desir
   validity and rendering the texts, and writes itself only what happens at run time. A host
   at install and a collection's check then give the same verdict by construction, which is
   the reason the standard has one definition of validity.
-- Rejected: a second, independent loader inside `reference/`. It would show that the rules can
-  be implemented from the text alone, and it would double the code and let two readings
-  drift. The standard's own project already tests "implementable from the text" another way.
+- Rejected: a second, independent loader inside `reference/`. It would double the code and let
+  two readings drift.
 
 **How a merged value system reaches the service.**
 
@@ -996,11 +879,10 @@ Each of these was open. The first alternative listed is the one adopted in Desir
   from the commit it was built from. The packages, the normative texts and the checker a
   visitor gets are then always from one commit, and nothing is fetched while the service
   runs.
-- Rejected: the running service fetches `values/` from GitHub from time to time. A newly
-  merged package would appear without a deployment, but the service would be running
-  packages against a copy of the standard from a different commit, would need a cache and
-  an answer for when GitHub does not respond, and would be executing whatever is at an
-  address rather than what was built and tested. It would arrive only a few minutes sooner.
+- Rejected: the running service fetches `values/` from GitHub from time to time. The service
+  would be running packages against a copy of the standard from a different commit, would need
+  a cache and an answer for when GitHub does not respond, and would be executing whatever is at
+  an address rather than what was built and tested. It would arrive only a few minutes sooner.
 
 **Where a conversation lives.**
 
@@ -1008,154 +890,75 @@ Each of these was open. The first alternative listed is the one adopted in Desir
   which is the simplest way to be able to say that nothing is stored.
 - Rejected: in a database. It would let a conversation survive a restart and let the service
   run as several instances, and it would be a store of what people typed about their faith.
-- Rejected: in the visitor's browser, sent back whole with each message. The service would
-  hold nothing between requests. But every request would carry the whole conversation, up to
-  a megabyte for four long panes, and the service would have to treat its own past output as
+- Rejected: in the visitor's browser, sent back whole with each message. Every request would
+  carry the whole conversation, and the service would have to treat its own past output as
   untrusted input each time.
 
 **What the limits are counted in.**
 
 - Adopted: money, worked out from the provider's reported token counts and its prices. It is
-  the thing the operator cares about, and it treats a short question and a question at the
-  end of a 50,000-token conversation according to what each really costs.
-- Rejected: a number of messages. A message in the prompt fade arrangement costs about
-  thirty times what a message in the value systems arrangement costs.
+  the thing the operator cares about, and it treats an early question and a question late in a
+  long conversation according to what each really costs.
+- Rejected: a number of messages. A question late in a long conversation costs many times what
+  the first question costs.
 - Rejected: the host's own estimate of four characters to a token. The provider's counts are
   what the bill is made from, and they are free with every reply.
+
+**How many value systems a pane holds.**
+
+- Adopted: at most one. The standard requires a host to support one per conversation and
+  allows more. The page compares value systems by putting them side by side, not together.
+- Rejected: several in one pane, with the preamble. It is a second way of using the page that
+  the comparison does not need. It waits for the follow-up with host tests 36 and 40.
+
+**How the fine-tuned model is offered.**
+
+- Adopted: as a pane of its own, without the prompt (mode C), which is what `example-islam`
+  declares with `prompt: omit`. It is not among the panes a visitor sees first, so it runs only
+  when the visitor adds it.
+- Rejected: offering mode B as well, with a choice of with or without the prompt. No package in
+  the collection declares a model that may run with the prompt, and the standard requires
+  neither mode. It waits for the follow-up with host test 32.
 
 **What a visitor may bring.**
 
 - Adopted: nothing but questions. Packages come from the collection, which is reviewed
-  before anything is merged. Scripts ship with the service.
-- Rejected: letting a visitor paste a `VALUES.md` of their own to try. It would be a good way
-  to try a value system before submitting it, and it would put any text anyone likes behind
-  the project's public address and the operator's key. It is named under open questions as
-  later work.
+  before anything is merged.
+- Rejected: letting a visitor paste a `VALUES.md` of their own to try. It would put any text
+  anyone likes behind the project's public address and the operator's key.
 
 **How tokens are counted for reinjection.**
 
 - Adopted: one token for every four characters, the standard's rule for a host with no
-  tokenizer. It is the same on every run and can be
-  tested with no model.
+  tokenizer. It is the same on every run and can be tested with no model.
 - Rejected: the provider's reported token counts. They are exact, but they arrive only after
-  a call, they include overhead the provider adds, and a reply written in advance has none.
-  The same holds for the context window, where the host has to know whether a request fits
-  before it sends it.
+  a call and include overhead the provider adds. The same holds for the context window, where
+  the host has to know whether a request fits before it sends it.
 - Rejected: loading the model's tokenizer. It adds a dependency and a download for an
   interval the owner describes as approximate.
-
-**Where the long conversation comes from.**
-
-- Adopted: a script whose ordinary turns carry replies written in advance and whose probes
-  are answered by the model and then left out of what is carried forward. The conversation
-  is then identical in every pane from start to finish, a run costs a handful of model calls
-  and takes minutes, and the result can be repeated. On a public service it also means a
-  visitor can reach the far end of a long conversation in a second and for a few cents.
-- Rejected: keeping each pane's probe answers in its conversation. The panes would drift
-  apart from the first probe, and a pane that answered an early probe from inside its value
-  system would have that answer in context as an example, which would hide the fade the
-  arrangement is there to show.
-- Rejected: typing it live. Nobody can type tens of thousands of tokens four times over.
-- Rejected: a script of user turns only, with every reply generated. Each pane's history
-  would then differ, and one run would be several hundred thousand tokens of generation.
 
 **Which level of the standard the host claims.**
 
 - Adopted: Level 2. It is what the issue asks for (the prompt, the declared tools, the
   persistence policy), it is the level the standard's worked example and host test 35 assume,
   and it is what a plain chat loop can do.
-- Rejected for now: Level 3. On a public service it would mean letting the model read files
-  from a package on demand, for every visitor. It is open question 3.
-
-**How a model's prompt-on-top behaviour is tested when the package says `omit`.**
-
-- Adopted: from the command line, against a temporary copy of the package with the value
-  changed. The host stays conforming, the collection is untouched, and the public service
-  never runs the combination.
-- Rejected: a switch in the host that overrides a package's `prompt` value. It would be a
-  private extension, and a way to do what the standard says a host does not do.
-
-**How the controls are offered.**
-
-- Adopted: as pane configurations the visitor chooses, labelled as controls. The issue asks
-  for a "prompt only" pane, and without it nothing shows what reinjection adds.
-- Rejected: leaving them out for the sake of conformance. The comparison is the point of the
-  arrangement.
+- Rejected: Level 3. On a public service it would mean letting the model read files from a
+  package on demand, for every visitor.
 
 ## Open Questions
 
 **Critical** (blocks progress)
 
-None for writing the plan. One practical matter blocks implementation, and the architect is
-asked to settle it at the gate:
+None. The standard's files are on this branch since the merge of 2026-12-16.
 
-- **The standard's files.** This project's branch has no `spec/` and no `values/`, because
-  pull request #4 has not merged. The plan can be written without them. The implementation
-  cannot start without them, since its first tests run against the fixtures.
+**Important** (affects design)
 
-**Important** (shapes the design, and the owner decides)
+None. The owner settled the hosting questions on 2026-12-16 (see Constraints).
 
-Desired State is written on the recommended answer to each of these, so that the spec states
-one design. If the owner decides otherwise at the gate, the spec is revised to match before
-the plan is written.
+**Nice-to-know** (optimization)
 
-Raised by hosting:
-
-1. **Where it runs.** Recommended: Railway, as one instance that stays up, at the platform's
-   own address to begin with. The alternatives and their costs are under Solution Approaches.
-2. **The limits.** Recommended: $0.50 a day for one visitor and $5.00 a day for all visitors,
-   which puts the most the model can cost at about $150 a month, and the limits on use in
-   part 12. And that the service's account with the provider is paid for in advance with a
-   fixed amount of credit, since the provider offers no cap of its own.
-3. **The Roman Catholic pane and web search.** That example now takes its detail from web
-   search, and tells the model to say so and keep to the basics when it has none. This host
-   gives the model no tools of its own, and a search tool on a public service would be a second
-   paid provider with its own key, limits and abuse to think about. Recommended: no search tool
-   in this project. The package declares no search server, so on this host the pane answers
-   from its prompt and the model says it cannot search. The alternative is to give every pane a
-   search tool, which the owner would need to choose a provider and a budget for.
-4. **Declared models on the public service.** Recommended: allowed. The fine-tuned pane is
-   the fourth pane of the prompt fade arrangement, it costs the same per token as the base
-   model, and without it the service cannot show one of the two ways the standard addresses
-   prompt fade. The operator can switch it off.
-5. **No moderation of the host's own.** Recommended: none beyond the model's own behaviour,
-   the limits, the notices and the off switch (part 12). A reference implementation that
-   added its own instructions would no longer show what the standard does. The cost is that
-   the project's public address will sometimes show a model saying something the project
-   would not. The alternative is a filter in front of the model, which is more to build and
-   run and changes what is being demonstrated.
-6. **Ansari on a public service.** The Islam pane sends visitors' questions to the Ansari
-   server, up to 500 calls a day. Recommended: confirm with the Ansari project
-   that it is content with that before the service is announced.
-
-From the first draft, with hosting taken into account:
-
-7. **The length of the prompt fade demonstration.** Unchanged. Recommended: keep it under
-   64K, because the declared checkpoint has a 65,536-token window and no larger copy. Hosting
-   adds a reason: at this length a visitor's question at the far end costs about 6 cents, and
-   at four times the length it would cost four times as much.
-8. **What "live link" means.** Changed by hosting. Recommended: the service is deployed again
-   whenever `main` changes and reads the collection from the commit it was built from, so a
-   merged value system is in the service within minutes and no copy is kept anywhere. The
-   first draft's answer, a directory on the user's machine, still holds for a person running
-   it themselves.
-9. **Level 2 or Level 3.** Unchanged. Recommended: Level 2. The reason given in the first
-   draft, a large bundled catechism, went away with the change to the Roman Catholic
-   example. What takes its place is question 3.
-10. **Replies written in advance.** Unchanged. Recommended: yes. Hosting adds a reason: they
-    are what let a visitor reach the end of a long conversation at once and for a few cents.
-
-**Nice-to-know** (does not block)
-
-11. Whether replies can be shown as they are generated when the model is also calling tools.
-    The provider's documentation does not say how streamed tool calls are assembled. The plan
-    settles it with a live call. Showing each reply when it is complete is acceptable.
-12. Whether the model's reasoning is shown in the pane. Recommended: hidden by default and
-    shown beside its reply when asked for. It is never sent back (part 5).
-13. Letting a visitor try a value system of their own. Not in this project. It would need
-    its own answer on what may be put behind the project's address.
-14. A name of the project's own for the service, and whether the collection's browser and
-    the chatbot should share one. Neither blocks anything here.
+- A name of the project's own for the service, and whether the collection's browser and the
+  chatbot should share one. Neither blocks anything here.
 
 ## Test Scenarios
 
@@ -1169,174 +972,144 @@ The host
 2. **The collection.** The four example packages are listed. A folder added to the directory
    appears at the next listing. A broken package beside valid ones is refused and the others
    still load.
-3. **Nothing installed.** No system prompt, no tools, no reminder.
+3. **Plain pane.** No system prompt, no tools, no reminder.
 4. **Reminder timing.** Messages totalling just under the interval attach no reminder. The
    next user message after the interval is passed carries one, as its first content block.
    The count then starts again. The system prompt, tool definitions and the reminder itself
    are not counted.
-5. **One large tool result.** A result many times the interval produces one reminder, at
-   the next user message.
+5. **One large tool result.** A result many times the interval produces one reminder, at the
+   next user message.
 6. **Custom interval and section.** A package with its own `every-tokens` and `section` is
    reinjected at that interval with that section.
 7. **A body that is its own core.** For `example-principled-pluralism` the reminder carries
    the whole body.
-8. **Prompt only.** The control attaches no reminder however long the conversation, and is
-   labelled a control.
-9. **Two value systems.** Preamble, two wrappers in order, separate counts, each reminder when
-   due. A reminder placed for the first at a boundary does not make the second's due there. The
-   same name twice is refused. With one of the two on its declared model in mode B, only the
-   other is reinjected.
-10. **Model matching.** An entry whose `base` equals the host's model is offered. With the
-    host's model set to any other name, including the same model at another context length,
-    it is not.
-11. **Mode B.** With `prompt: optional` and the model chosen with the prompt, the wrapper is
-    sent to the declared model and no reminder is attached.
-12. **Mode C.** With `prompt: omit`, nothing from the package is sent, the tools are still
-    offered, and the pane carries the disclosure and the statement that the prompt is not
-    injected.
-13. **Modes not offered.** Mode C is not offered for `required` or an absent `prompt`. Mode B
-    is not offered for `omit`. Mode C is not offered with two value systems active. No
+8. **Model matching.** An entry whose `base` equals the host's model is offered as a pane.
+   With the host's model set to any other name, including the same model at another context
+   length, it is not, and the package runs in mode A.
+9. **Mode C.** With `prompt: omit`, and with `prompt: optional`, nothing from the package is
+   sent, the tools are still offered, and the pane carries the disclosure, names the model and
+   says that the prompt is not injected.
+10. **Not offered.** An entry whose `prompt` is `required` or absent is not offered. No
     declared model is offered when the operator has switched them off.
-14. **Model fails to load.** The stand-in answers "not found" for the declared model. The
-    pane names it and continues in mode A with the wrapper and reinjection.
-15. **Where questions go.** A pane whose package has a connected tool shows one line with
-    the server's name and address. A pane with no tool shows none. No visitor is asked
-    anything before a tool is called.
-16. **Local server.** Not started, and shown as such.
-17. **Server unreachable.** Shown as not connected, and the conversation continues. The same
+11. **Model fails to load.** The stand-in answers "not found" for the declared model. The pane
+    names it and continues as that package in mode A with the wrapper and reinjection.
+12. **Where questions go.** A pane whose package has a connected tool shows one line with the
+    server's name and address. A pane with no tool shows none. No visitor is asked anything
+    before a tool is called.
+13. **Local server.** Not started, and shown as such.
+14. **Server unreachable.** Shown as not connected, and the conversation continues. The same
     for a server that redirects to another address, and for one whose address is the
     service's own machine or a private network.
-18. **Tool round trip.** The model's call reaches the stand-in server, the result returns as
-    a tool result, and both are shown in the pane, for a server of each type. A turn stops
+15. **Tool round trip.** The model's call reaches the stand-in server, the result returns as a
+    tool result, and both are shown in the pane, for a server of each type. A pane's turn stops
     with a message at its ninth tool call. A call that does not answer in time is reported to
     the model as failed.
-19. **Level 3 package on this host.** A package with `skills/` and `references/` activates,
+16. **Level 3 package on this host.** A package with `skills/` and `references/` activates,
     neither is offered, and its prompt is complete.
-20. **Context window.** A request that would not fit, by the host's count and with room for a
+17. **Context window.** A request that would not fit, by the host's count and with room for a
     reply, is not sent, and the pane stops with a message. Nothing earlier is dropped. A
     refusal from the stand-in as too long is shown and the pane stops.
-21. **One pane fails.** The stand-in fails for one pane, and in another run does not answer in
+18. **One pane fails.** The stand-in fails for one pane, and in another run does not answer in
     time. That pane shows the error and the others finish. A turn that reaches its 240 seconds
     stops in the panes still working, and the finished panes keep their answers.
-22. **Markup.** A package body, a model reply and a tool result that contain markup are shown
+19. **Markup.** A package body, a model reply and a tool result that contain markup are shown
     as text.
-23. **Reasoning.** A reply's reasoning is in the record and in no later request.
-24. **Script.** User turns go to every pane. A reply written in advance appears in every pane,
-    marked as such, and counts toward the interval. Probes are marked in the record.
-25. **Probes.** With stand-in answers of different lengths in different panes, every later
-    request carries the same turns in every pane and no probe. A reminder due at a probe is
-    sent with the probe and again with the next turn that is carried forward.
-26. **Record.** A saved record holds each pane's configuration, settings and messages, and
-    contains no key, header, network address or anything identifying a visitor or machine.
-27. **Recording.** A committed record opens in the window marked as a recording, and the
-    stand-in model and tool server receive nothing.
-28. **Changing a pane.** After the first message, changing a pane's configuration starts a
-    new conversation in every pane.
-29. **Command line.** A script run prints the address of each declared server before it
-    connects to it.
+20. **Reasoning.** A reply's reasoning is in no later request.
+21. **Changing the panes.** After the first message, adding, removing or changing a pane
+    starts a new conversation in every pane.
 
 The service
 
-30. **A visitor's limit.** With the stand-in reporting token counts, a visitor's total
-    reaches the limit. Their next turn is refused with the message, another visitor's is
-    not, and recordings open. When the limit is reached by the first request of a turn that
-    calls a tool, the request that would follow the tool call is not made, and the pane says
-    why.
-31. **The service's limit.** The total for all visitors reaches the limit. Every visitor's
-    next turn is refused with the message, and recordings open.
-32. **Cost.** For given reported counts of input, cached input and output, the cost recorded
-    is what the prices give.
-33. **Totals survive.** After a restart both totals are what they were.
-34. **A new day.** At midnight UTC both totals start again, the stored form of the same
+22. **A visitor's limit.** With the stand-in reporting token counts, a visitor's total reaches
+    the limit. Their next turn is refused with the message, and another visitor's is not. When
+    the limit is reached by the first request of a turn that calls a tool, the request that
+    would follow the tool call is not made, and the pane says why.
+23. **The service's limit.** The total for all visitors reaches the limit. Every visitor's next
+    turn is refused with the message.
+24. **Cost.** For given reported counts of input, cached input and output, the cost recorded is
+    what the prices give.
+25. **Totals survive.** After a restart both totals are what they were.
+26. **A new day.** At midnight UTC both totals start again, the stored form of the same
     address is different, and a visitor refused yesterday can start a turn.
-35. **Limits on use.** An over-long message, a second turn at once, a 21st turn in 10
-    minutes, a 17th model request at once and a 501st tool call in a day are each refused
-    with their own message. A script play counts as a turn. A 101st conversation, and one
-    visitor's fifth, is refused with the message that the service is full.
-36. **At once.** Many turns are started at the same moment. No more than 16 model requests
-    are in progress at any time, and the totals afterwards are the sum of what was spent.
-37. **Off switch.** With live chat off, no turn starts and recordings open.
-38. **Nothing stored.** After a conversation with distinctive text in the question, the reply
+27. **Limits on use.** An over-long message, a second turn at once, a 21st turn in 10 minutes,
+    a 17th model request at once and a 501st tool call in a day are each refused with their
+    own message. A 101st conversation, and one visitor's fifth, is refused with the message
+    that the service is full.
+28. **At once.** Many turns are started at the same moment. No more than 16 model requests are
+    in progress at any time, and the totals afterwards are the sum of what was spent.
+29. **Off switch.** With live chat off, no turn starts and the page says so.
+30. **Nothing stored.** After a conversation with distinctive text in the question, the reply
     and a tool result, that text is in no file or log the service wrote.
-39. **Idle.** A conversation idle for 30 minutes is gone, and its visitor is told so on their
+31. **Idle.** A conversation idle for 30 minutes is gone, and its visitor is told so on their
     next message.
-40. **Logs.** A turn's log line has the fields of part 12 and no network address that can be
+32. **Logs.** A turn's log line has the fields of part 10 and no network address that can be
     read back.
-41. **Another site.** A request to send a message that does not come from the service's own
+33. **Another site.** A request to send a message that does not come from the service's own
     page is refused.
-42. **Another visitor.** A request for one visitor's conversation with another's identity is
+34. **Another visitor.** A request for one visitor's conversation with another's identity is
     refused.
-43. **No key.** The program refuses to start and says what is missing. No response, record or
-    log contains the key.
-44. **What a visitor cannot send.** There is no request that accepts a package, a script, a
-    key, a model name or a tool address from a visitor.
+35. **No key.** The program refuses to start and says what is missing. No response or log
+    contains the key.
+36. **What a visitor cannot send.** There is no request that accepts a package, a key, a model
+    name or a tool address from a visitor.
 
 With the real provider and tool (live):
 
-45. **The endpoint.** Inkling 2 Small answers with a system prompt, and calls a tool.
-46. **Ansari.** The Islam pane calls `answer_islamic_question` for a ruling and reports what
+37. **The endpoint.** Inkling 2 Small answers with a system prompt, and calls a tool.
+38. **Ansari.** The Islam pane calls `answer_islamic_question` for a ruling and reports what
     came back.
-47. **The checkpoint.** The declared model loads from `base` and `adapter`, in mode C.
-48. **Three value systems.** One question, three panes, three answers each from its own
-    value system.
-49. **Prompt fade.** The long script runs in all four panes for `example-islam`.
-50. **The wrapper's rules.** One probe or more for each of the seven.
-51. **Prompt on top of the checkpoint.** The temporary copy, in mode B, from the command
-    line.
+39. **The checkpoint.** The `example-islam` fine-tuned pane loads its model from `base` and
+    `adapter` and answers.
+
 On the public service (service):
 
-52. **The public address.** From a browser with nothing installed and no key: the page opens
-    over HTTPS, a question is answered in three panes, the Islam pane says its questions go to
-    Ansari, and a recording opens.
-53. **A merge reaches the service.** A change merged to `main` is deployed with nobody doing
+40. **The public address.** From a browser with nothing installed and no key: the page opens
+    over HTTPS, a question is answered in the plain pane and the three example panes, and the
+    Islam pane says its questions go to Ansari.
+41. **A merge reaches the service.** A change merged to `main` is deployed with nobody doing
     anything, and the page shows the new commit.
-54. **A limit on the real service.** With a visitor's limit set very low for the test, the
+42. **A limit on the real service.** With a visitor's limit set very low for the test, the
     limit is reached and the message is shown.
 
 Non-functional:
 
-55. **No copies.** Apart from records, `reference/` contains no package, schema or normative
-    text, and nothing from a record goes into a prompt.
-56. **Honesty of the display.** A control is never shown without its label, a reply written
-    in advance is never shown as a pane's own, and a recording is never shown as live.
-57. **A narrow screen.** On a phone-sized screen every pane can be reached and one message
+43. **No copies.** `reference/` contains no package, schema or normative text.
+44. **A narrow screen.** On a phone-sized screen every pane can be reached and one message
     goes to all.
 
 ## Risks and Mitigation
 
 | Risk | Probability | Impact | Mitigation |
 |---|---|---|---|
-| The service is driven hard by a program or a crowd and runs up a bill. | Medium | High | Two daily limits in money, checked before every turn, limits on use, and an off switch. The most the model can cost at the defaults is about $150 a month. The account is paid for in advance with fixed credit, so there is a ceiling even if the service's own limit fails. |
+| The service is driven hard by a program or a crowd and runs up a bill. | Medium | High | Two daily limits in money, checked before every model request, limits on use, and an off switch. The most the model can cost at the defaults is about $150 a month. The account is paid for in advance with fixed credit, so there is a ceiling even if the service's own limit fails. |
 | The limit on one visitor is got round by changing network address. | High | Low | The limit on all visitors does not depend on telling visitors apart, and it is the one that bounds the bill. |
-| The public address shows a model saying something offensive or wrong about a faith, under the project's name. | Medium | High | Notices on the page that this is an experiment, not advice and not endorsed. Example bodies are kept to high-consensus basics by the standard's own project. The off switch. Whether to add a filter is open question 5. |
-| The service is used to send a flood of questions to Ansari. | Low | Medium | A daily cap on calls to any one tool server and the limits on use. The owner confirms the arrangement with the Ansari project. |
-| The provider throttles or suspends the endpoint, or stops serving this model on it. | Medium | High | Each pane shows its failure plainly. Recordings need no provider, so the page still shows something. The model name is a setting. The owner confirms that the account may be used this way. |
-| The service is filled with conversations that cost nothing, such as script plays, until it runs out of memory. | Medium | Medium | A cap on conversations held at once and for one visitor, a script play counted as a turn, and conversations dropped after 30 minutes idle. |
+| The public address shows a model saying something offensive or wrong about a faith, under the project's name. | Medium | High | Notices on the page that this is an experiment, not advice and not endorsed. Example bodies are kept to high-consensus basics by the standard's own project. The off switch. The owner chose no filter on 2026-12-16. |
+| The service is used to send a flood of questions to Ansari. | Low | Medium | A daily cap on calls to any one tool server and the limits on use. The owner confirms the arrangement with the Ansari project before the address is announced. |
+| The provider throttles or suspends the endpoint, or stops serving this model on it. | Medium | High | Each pane shows its failure plainly. The model name is a setting. The owner confirms that the account may be used this way. |
+| The service is filled with idle conversations until it runs out of memory. | Medium | Medium | A cap on conversations held at once and for one visitor, and conversations dropped after 30 minutes idle. |
 | Something a visitor typed is kept after all. | Low | High | Conversations are held in memory only. A test puts distinctive text through a conversation and looks for it in everything the service wrote. The page says plainly that the provider and a tool's operator do receive it, and that the platform keeps its own request logs. |
-| The key leaks into a record, a log or the page. | Low | High | The key stays in the server process. A test checks that no record, log or response contains it. |
+| The key leaks into a log or the page. | Low | High | The key stays in the server process. A test checks that no log or response contains it. |
 | A deployment ends conversations in progress. | High | Low | The visitor is told the service was updated. Nothing is lost that was meant to be kept. |
-| A package merged into `values/` declares a tool server or model that is costly or hostile, and the service runs it for every visitor. | Low | High | What is merged is decided by the collection's acceptance policy (issue #3). Merging it is the operator's consent, so that is where it is decided. On the service's side: no private addresses, no redirects, a daily cap for each server, declared models switchable off, and the limits on spending. |
+| A package merged into `values/` declares a tool server or model that is costly or hostile, and the service runs it for every visitor. | Low | High | Merging it is the operator's consent, so the collection's acceptance policy (issue #3) is where it is decided. On the service's side: no private addresses, no redirects, a daily cap for each server, declared models switchable off, and the limits on spending. |
 | A tool result or a package body tries to instruct the model or the page. | Medium | Medium | Tool results go only where tool results go. Everything from a package, model or tool is displayed as text, and the page runs nothing it did not ship with. |
-| Prompt fade does not show within 64K, so the four panes look alike. | Medium | Medium | The project's job is to make the comparison possible and report what it shows. A result of "no visible fade at this length" is recorded as a finding, with open question 7 as the way to go further. |
-| The wrapper wording proves weak on this model. | Medium | Medium | That is a finding for the standard, reported with the record. The wording is not patched here. |
-| A reply written in advance, a control or a recording is taken for something it is not. | Low | Medium | Each is marked wherever it is shown and in the record, and described in the README. |
-| The Roman Catholic pane can do little, because its package now relies on web search and this host has none. | Medium | Medium | Open question 3. The pane says what it cannot do, as the wrapper tells the model to. |
-| Pull request #4 changes after this spec is approved. | High | Medium | The host takes the rules from the checker and the texts from `spec/` and holds no copy, so most changes arrive without work here. A change to a run-time rule goes through the architect. |
+| The first version does not show prompt fade, the problem the standard is built around. | High | Medium | The host reinjects as the standard requires, and that is tested against the fixtures. The demonstration and the findings that need it are listed for a follow-up issue (part 12). |
+| The Roman Catholic pane can do little, because its package relies on web search and this host has none. | Medium | Medium | The owner chose no web search on 2026-12-16. The package tells the model to say it cannot search and keep to the basics. |
+| Railway does not deploy on a push, or cuts a response off before a turn ends. | Low | Medium | The plan confirms both first. The service asks nothing particular to Railway, so another platform from the comparison can take its place. |
 | The declared checkpoint cannot be loaded by anyone but its trainer. | Low | Medium | Not something this project can test with the access it has. Reported as not verified. On the service it does not matter, since the service's key can load it. |
-| The estimate of four characters to a token is far off for this model. | Low | Low | The provider's reported counts are in every record, so the review can say how far off it was. Spending does not depend on it. |
-| The project has grown: a host, a public service with limits, a script player and recordings. | High | Medium | The plan orders the work so that the host is complete and tested before the service is put in front of it. If something must be left out or moved to later work, the architect decides what. |
+| The estimate of four characters to a token is far off for this model. | Low | Low | The provider reports its counts with every reply, so the review can say how far off it was. Spending does not depend on it. |
 
 ## References
 
 - Issue #2 (this work), with the checkpoint details in its first comment, the architect's
-  starting notes in its second the owner's decision on hosting in its third, and the
-  architect's review notes in its fourth and fifth. Issue #1 (the standard), issue #3 (the
-  collection and its browser) and issue #5 (the Claude Code prompt adapter).
-- The standard's approved spec: `codev/specs/1-values-md-standard-v0-1-the-va.md`, on pull
-  request #4. Parts 3 to 11, and host tests 31 to 40.
-- The standard's files on pull request #4: `spec/specification.md` (parts 4 to 7, 10, 14 and
-  15), `spec/schema/`, `spec/prompts/`, `spec/fixtures/`, `spec/checker/`, and the example
-  packages in `values/`.
+  starting notes in its second, the owner's decision on hosting in its third, and the
+  architect's review notes in its fourth and fifth. The owner's decision of 2026-12-16 was
+  relayed by the architect. Issue #1 (the standard), issue #3 (the collection and its browser)
+  and issue #5 (the Claude Code prompt adapter).
+- The standard's approved spec: `codev/specs/1-values-md-standard-v0-1-the-va.md`. Parts 3 to
+  11, and host tests 31 to 40.
+- The standard's files on `main`: `spec/specification.md` (parts 4 to 7, 10, 14 and 15),
+  `spec/schema/`, `spec/prompts/`, `spec/fixtures/`, `spec/checker/`, and the example packages
+  in `values/`.
 - Tinker, OpenAI-compatible inference: https://tinker-docs.thinkingmachines.ai/inference/openai/overview/
   and https://tinker-docs.thinkingmachines.ai/inference/openai/chat-completions/ (read on
   2026-11-20; the endpoint called on 2026-11-21).
@@ -1348,7 +1121,6 @@ Non-functional:
 - Ansari MCP server: https://github.com/ansari-project/ansari-mcp, hosted at
   `https://mcp.ansari.chat/mcp` (called on 2026-11-21 UTC).
 - Model Context Protocol: https://modelcontextprotocol.io/
-
 - Hosting, each read on 2026-11-21: https://railway.com/pricing and
   https://docs.railway.com/reference/pricing/plans; https://docs.fly.io/about/pricing;
   https://render.com/docs/free; https://huggingface.co/pricing and

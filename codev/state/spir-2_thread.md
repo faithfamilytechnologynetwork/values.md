@@ -254,3 +254,24 @@ approve a gate without the owner's decision relayed by the architect. Never edit
 `status.yaml` by hand. Change nothing under `spec/` or `values/`. Findings about the standard
 go to the architect. The review files under `codev/projects/` and the `.builder-*` files are
 untracked on purpose.
+
+## 2026-12-16 — the owner's ruling: approve with the hosting answers, cut prompt fade
+
+Resumed after the machine restart. The owner ruled on the spec ("cut"): he approves it with
+every recommended hosting answer and without the prompt-fade demonstration in the first
+version. The approval is recorded only after the architect checks this revision, so the gate
+is still open and nothing has been approved here.
+
+The standard reached `main` the same day, and `main` was merged into this branch (a merge, not
+a rebase). `spec/` and `values/` are now on the branch.
+
+The spec now describes a side-by-side page: the plain model and one pane for each example
+value system, with the Islam example's fine-tuned model available as a pane of its own,
+without the prompt. Gone: the prompt-fade arrangement, scripts, probes, replies written in
+advance, records and recordings, the control pane, and the findings that rested on them.
+Reinjection is still done, tested against the fixtures, and not shown to visitors. A pane
+holds one value system, and mode B is not offered, so host tests 32, 36 and 40 wait for the
+follow-up. A new part 12 lists what moved. Review items 5 and 7 fell away with the scripts.
+
+Judgement calls, all toward the simplest: reasoning is neither shown nor sent back; each
+pane's reply appears when complete; a visitor saving their own record went with the records.
