@@ -10,9 +10,10 @@ gates:
     requested_at: '2026-11-21T03:25:59.962Z'
     approved_at: '2026-12-16T21:40:48.501Z'
   plan-approval:
-    status: pending
+    status: approved
     requested_at: '2026-12-16T21:55:04.865Z'
     reviewers: '2 of 3 reviewers ran; gemini skipped: Gemini quota reached (resets in 24h44m49s, by the provider''s message)'
+    approved_at: '2026-12-16T22:04:36.760Z'
   pr:
     status: pending
   verify-approval:
@@ -21,4 +22,4 @@ iteration: 1
 build_complete: true
 history: []
 started_at: '2026-11-21T03:08:34.425Z'
-updated_at: '2026-12-16T21:55:05.238Z'
+updated_at: '2026-12-16T22:04:36.878Z'
