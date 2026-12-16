@@ -488,3 +488,15 @@ Two more live checks, 2026-12-16 23:28 UTC, the project's key, a few hundred tok
   deferred point from the phase 2 review: it is sent as it is.
 
 506 offline tests pass. Five more deliberate breaks each failed and were put back.
+
+### Phase 3 review, iteration 2: approved
+
+Codex and Claude approved (Gemini skipped, quota). Claude's non-blocking watch items, carried on:
+- The `sse` client is built without the SDK's read timeout, so a server that goes silent without
+  closing its stream stays "connected" until a call reaches its deadline. Keep as a deliberate
+  choice and say so in the review, or pass the read timeout through.
+- Closing a connection may wait up to the connect deadline. In phase 5 it must not sit on a
+  visitor's request path (a pane change, the idle sweep, the conversation cap).
+- No test yet shows a session still works after a timed-out call.
+- A result with no blocks and no structured content goes back as an empty string.
+- `netguard.Transport` drops the pool httpx2 built, unopened; worth a comment.
