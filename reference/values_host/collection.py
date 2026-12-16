@@ -3,6 +3,7 @@ each time the list is asked for, and nothing is kept between one reading and the
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -18,6 +19,9 @@ PROVIDER = "tinker"
 # it is absent. The schema states both in its descriptions, and a test compares them.
 DEFAULT_INTERVAL = 5_000
 DEFAULT_PROMPT = "required"
+
+# The kind of remote server a package declares when it gives no `type`.
+DEFAULT_SERVER_TYPE = "http"
 
 # The entries a host may run without the prompt (mode C). This host offers no other mode for a
 # declared model.
@@ -47,6 +51,22 @@ class DeclaredModel:
 
 
 @dataclass(frozen=True)
+class DeclaredServer:
+    """A server in the package's `.mcp.json`, as declared. A remote server has `url` and a
+    `type`, which is `http` when the package gives none. A local server has `command`."""
+
+    name: str
+    url: str | None
+    type: str | None
+    command: str | None
+    args: tuple[str, ...]
+
+    @property
+    def remote(self) -> bool:
+        return self.url is not None
+
+
+@dataclass(frozen=True)
 class Package:
     """A valid package, as read from its folder."""
 
@@ -63,6 +83,8 @@ class Package:
     # Every model the package declares, and those of them this host offers as panes of their own.
     models: tuple[DeclaredModel, ...]
     offered_models: tuple[DeclaredModel, ...]
+    # The servers its `.mcp.json` declares, in the order it declares them.
+    servers: tuple[DeclaredServer, ...]
 
     # Each is rendered once, when it is first asked for, so a pane's prompt and reminder stay the
     # same for the life of its conversation and are not read from disk for every request.
@@ -120,6 +142,7 @@ def _package(folder: Path, report: rules.Report, settings: Settings) -> Package:
         interval=reinject.get("every-tokens", DEFAULT_INTERVAL),
         models=models,
         offered_models=tuple(model for model in models if _offered(model, settings)),
+        servers=_servers(folder),
     )
 
 
@@ -133,6 +156,21 @@ def _model(entry: dict) -> DeclaredModel:
         description=entry.get("description"),
         trained_on=entry.get("trained-on"),
     )
+
+
+def _servers(folder: Path) -> tuple[DeclaredServer, ...]:
+    """The servers in `.mcp.json`. The checker has found the file valid, or absent."""
+    path = folder / rules.MCP_FILE
+    if not path.is_file():
+        return ()
+    declared = json.loads(path.read_bytes().decode("utf-8"))["mcpServers"]
+    return tuple(_server(name, entry) for name, entry in declared.items())
+
+
+def _server(name: str, entry: dict) -> DeclaredServer:
+    if "url" in entry:
+        return DeclaredServer(name, entry["url"], entry.get("type", DEFAULT_SERVER_TYPE), None, ())
+    return DeclaredServer(name, None, None, entry["command"], tuple(entry.get("args", [])))
 
 
 def _offered(model: DeclaredModel, settings: Settings) -> bool:

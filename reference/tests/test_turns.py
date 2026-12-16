@@ -17,6 +17,7 @@ from values_host.settings import Settings
 from values_host.turn import Outcome, Refused
 
 QUICK = Settings(model_deadline=5, turn_deadline=5)
+TOOLS = [{"type": "function", "function": {"name": "look_up", "description": "Looks it up.", "parameters": {}}}]
 ADDRESS = "thinkingmachines/Inkling-2-Small;tinker://run/sampler_weights/final"
 
 
@@ -296,12 +297,115 @@ def test_a_request_the_gate_refuses_is_not_sent_and_the_pane_says_why():
     assert gate.settled == []
 
 
-def test_a_reply_that_asks_for_a_tool_stops_a_pane_with_no_tools():
+def _call(number: int, name: str = "look_up", arguments: str = "{}") -> dict:
+    return {"id": f"call-{number}", "type": "function", "function": {"name": name, "arguments": arguments}}
+
+
+def _asking(*calls: dict) -> Step:
+    return reply(None, tool_calls=list(calls), finish="tool_calls")
+
+
+def test_a_call_in_a_pane_with_no_tools_is_reported_as_not_offered_and_the_turn_goes_on():
     panes = _first_panes()[:1]
-    call = {"id": "call-1", "type": "function", "function": {"name": "look_up", "arguments": "{}"}}
-    (outcome,) = _run(panes, "Hello", StandInModel(lambda body: reply(None, tool_calls=[call], finish="tool_calls")))
-    assert outcome.stopped == "The model asked to call a tool, and this pane has no tools."
-    assert panes[0].messages == [{"role": "user", "content": "Hello"}]
+    model = StandInModel(in_order(_asking(_call(1)), reply("Without it.")))
+    (outcome,) = _run(panes, "Hello", model)
+    assert outcome.reply.content == "Without it."
+    (use,) = outcome.tool_uses
+    assert use.failed and use.result == "The call failed: no tool named 'look_up' is offered."
+    assert model.received[1].body["messages"][-1] == {
+        "role": "tool",
+        "tool_call_id": "call-1",
+        "content": "The call failed: no tool named 'look_up' is offered.",
+    }
+
+
+def test_tool_calls_are_made_in_the_order_given_and_each_result_goes_back_as_a_tool_result():
+    panes = _first_panes()[1:2]
+    tools = standins.FixedTools(TOOLS)
+    panes[0].tools = tools
+    model = StandInModel(in_order(_asking(_call(1, arguments='{"q": 1}'), _call(2, arguments='{"q": 2}')), reply("Done.")))
+    (outcome,) = _run(panes, "Hello", model)
+    assert [call.id for call in tools.calls] == ["call-1", "call-2"]
+    assert outcome.reply.content == "Done."
+    assert [use.result for use in outcome.tool_uses] == ["A result for look_up."] * 2
+    second = model.received[1].body
+    assert second["tools"] == TOOLS
+    assert second["messages"][-3]["tool_calls"] == [_call(1, arguments='{"q": 1}'), _call(2, arguments='{"q": 2}')]
+    assert second["messages"][-2:] == [
+        {"role": "tool", "tool_call_id": "call-1", "content": "A result for look_up."},
+        {"role": "tool", "tool_call_id": "call-2", "content": "A result for look_up."},
+    ]
+    # Nothing from a tool is ever placed in the system prompt.
+    assert second["messages"][0] == {"role": "system", "content": panes[0].package.wrapper}
+    assert panes[0].messages[-1] == {"role": "assistant", "content": "Done."}
+
+
+def test_the_gate_is_asked_before_the_request_that_follows_a_tool_call():
+    panes = _first_panes()[1:2]
+    panes[0].tools = standins.FixedTools(TOOLS)
+    gate = _Gate()
+    model = StandInModel(in_order(_asking(_call(1)), reply("Done.", input=200)))
+    (outcome,) = _run(panes, "Hello", model, gate=gate)
+    assert len(gate.asked) == 2
+    assert gate.settled == [Usage(100, 0, 20), Usage(200, 0, 20)]
+    assert outcome.usage == (Usage(100, 0, 20), Usage(200, 0, 20))
+
+
+def test_a_refused_request_after_a_tool_call_stops_the_pane_and_keeps_the_call():
+    panes = _first_panes()[1:2]
+    panes[0].tools = standins.FixedTools(TOOLS)
+
+    class RefuseSecond(_Gate):
+        def __call__(self, asking: Pane):
+            if self.asked:
+                raise Refused("Today's allowance is used.")
+            return super().__call__(asking)
+
+    model = StandInModel(in_order(_asking(_call(1)), reply()))
+    (outcome,) = _run(panes, "Hello", model, gate=RefuseSecond())
+    assert outcome.stopped == "Today's allowance is used."
+    assert len(outcome.tool_uses) == 1
+    assert len(model.received) == 1
+
+
+def test_the_ninth_tool_call_in_a_turn_stops_the_pane_whether_asked_at_once_or_over_several_replies():
+    for steps in (
+        [_asking(*(_call(number) for number in range(1, 10)))],
+        [_asking(*(_call(number) for number in range(1, 6))), _asking(*(_call(number) for number in range(6, 10)))],
+    ):
+        panes = _first_panes()[1:2]
+        tools = standins.FixedTools(TOOLS)
+        panes[0].tools = tools
+        (outcome,) = _run(panes, "Hello", StandInModel(in_order(*steps, reply())))
+        assert len(tools.calls) == 8
+        assert len(outcome.tool_uses) == 8
+        assert outcome.stopped == "The model asked for more than 8 tool calls, the most a pane may make in one turn."
+        assert panes[0].stopped == outcome.stopped
+
+
+def test_the_limit_on_tool_calls_is_for_each_turn():
+    panes = _first_panes()[1:2]
+    tools = standins.FixedTools(TOOLS)
+    panes[0].tools = tools
+    settings = Settings(model_deadline=5, turn_deadline=5, tool_calls_per_turn=2)
+    model = StandInModel(in_order(_asking(_call(1), _call(2)), reply("One."), _asking(_call(3), _call(4)), reply("Two.")))
+    first = _run(panes, "Hello", model, settings)
+    second = _run(panes, "Again", model, settings)
+    assert [outcome.reply.content for outcome in first + second] == ["One.", "Two."]
+    assert len(tools.calls) == 4
+
+
+def test_a_declared_model_that_fails_to_load_keeps_its_tools_in_mode_a(tmp_path):
+    package = _declaring(tmp_path)
+    panes = [_declared_pane(package)]
+    tools = standins.FixedTools(TOOLS)
+    panes[0].tools = tools
+    model = StandInModel(in_order(not_found(), _asking(_call(1)), reply("Done.")))
+    (outcome,) = _run(panes, "Hello", model)
+    assert panes[0].kind is Kind.PACKAGE
+    assert panes[0].tools is tools
+    assert model.received[1].body["tools"] == TOOLS
+    assert outcome.reply.content == "Done."
 
 
 def test_a_reply_cut_at_the_limit_is_kept_and_said_to_be_cut():

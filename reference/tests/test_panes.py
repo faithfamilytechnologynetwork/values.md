@@ -7,6 +7,7 @@ import json
 
 import pytest
 from conftest import STEWARD, write_package
+from standins import FixedTools
 
 from values_host import collection, pane
 from values_host.pane import Kind, Reply, ToolCall, TooLarge
@@ -97,7 +98,7 @@ def test_a_reminder_at_the_next_user_message_after_the_interval_then_the_count_r
 
 def test_the_system_prompt_and_tool_definitions_are_not_counted(tmp_path):
     package_pane = pane.with_package(_small_interval(tmp_path), Settings())
-    package_pane.tools = TOOLS
+    package_pane.tools = FixedTools(TOOLS)
     assert len(package_pane.system_prompt) + len(json.dumps(TOOLS)) > 4_000
     for _ in range(3):
         package_pane.add_user_message("q")
@@ -163,7 +164,7 @@ def test_a_declared_model_pane_sends_nothing_from_the_package_and_keeps_its_tool
     package = _examples()["example-islam"]
     (declared,) = package.offered_models
     declared_pane = pane.declared_model(package, declared, Settings())
-    declared_pane.tools = TOOLS
+    declared_pane.tools = FixedTools(TOOLS)
     for _ in range(3):
         declared_pane.add_user_message("q" * 30_000)
         declared_pane.add_reply(Reply("a"))
@@ -235,7 +236,7 @@ def test_a_request_that_would_not_fit_is_refused_and_nothing_is_dropped():
 def test_the_size_counts_tool_definitions_calls_results_and_reminders(tmp_path):
     package = _small_interval(tmp_path)
     package_pane = pane.with_package(package, Settings())
-    package_pane.tools = TOOLS
+    package_pane.tools = FixedTools(TOOLS)
     package_pane.add_user_message("q" * 4_000)
     package_pane.add_reply(Reply(None, (ToolCall("call-1", "look_up", "{}"),)))
     package_pane.add_tool_result("call-1", "result")

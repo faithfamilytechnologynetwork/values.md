@@ -14,6 +14,7 @@ from __future__ import annotations
 import enum
 import json
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from values_host.collection import DeclaredModel, Package
 from values_host.settings import Settings
@@ -39,6 +40,33 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
+class ToolUse:
+    """A tool call the model made, and the text that went back to it as the call's result. A
+    failed call's result says that it failed and why."""
+
+    call: ToolCall
+    result: str
+    failed: bool = False
+    # The tool server that answered, when a server was asked.
+    server: str | None = None
+
+
+def not_offered(call: ToolCall) -> ToolUse:
+    """A call to a tool the pane does not offer, which fails."""
+    return ToolUse(call, f"The call failed: no tool named {call.name!r} is offered.", failed=True)
+
+
+class Tools(Protocol):
+    """The tools a pane offers the model. `definitions` is read for each request, so a tool
+    whose server is no longer connected is no longer offered."""
+
+    @property
+    def definitions(self) -> list[dict]: ...
+
+    async def call(self, call: ToolCall) -> ToolUse: ...
+
+
+@dataclass(frozen=True)
 class Reply:
     """What the model sent back. Its reasoning is read from the provider but never kept."""
 
@@ -55,7 +83,7 @@ class Pane:
     reply_limit: int
     package: Package | None = None
     declared: DeclaredModel | None = None
-    tools: list[dict] = field(default_factory=list)
+    tools: Tools | None = None
     messages: list[dict] = field(default_factory=list)
     # Characters added since the value system's text was last placed. Kept in mode A only.
     counted: int = 0
@@ -119,16 +147,23 @@ class Pane:
             )
         system = [] if self.system_prompt is None else [{"role": "system", "content": self.system_prompt}]
         body = {"model": self.model, "messages": system + self.messages, **self.generation}
-        if self.tools:
-            body["tools"] = self.tools
+        definitions = self.definitions
+        if definitions:
+            body["tools"] = definitions
         return body
+
+    @property
+    def definitions(self) -> list[dict]:
+        """The definitions of the tools offered now: none in a pane without tools."""
+        return [] if self.tools is None else self.tools.definitions
 
     def size(self) -> int:
         """The characters in everything a request sends: the system prompt, the definitions of
         tools, every message, and tool calls and results."""
         total = len(self.system_prompt or "") + sum(characters(message) for message in self.messages)
-        if self.tools:
-            total += len(json.dumps(self.tools, ensure_ascii=False))
+        definitions = self.definitions
+        if definitions:
+            total += len(json.dumps(definitions, ensure_ascii=False))
         return total
 
     def _count(self, characters: int) -> None:
@@ -173,11 +208,13 @@ def declared_model(package: Package, declared: DeclaredModel, settings: Settings
 def fallback(failed: Pane, settings: Settings) -> Pane:
     """What a declared-model pane goes on as when its model fails to load: its package on the
     host's own model, with the wrapper and reinjection (mode A). The conversation so far is
-    placed again as mode A places it, so a reminder is where it would have been."""
+    placed again as mode A places it, so a reminder is where it would have been. Its tools stay
+    connected."""
     if failed.kind is not Kind.DECLARED:
         raise ValueError(f"only a declared model falls back to mode A, not a {failed.kind.value} pane")
     replacement = with_package(failed.package, settings)
     replacement.failed_to_load = failed.declared
+    replacement.tools = failed.tools
     for message in failed.messages:
         if message["role"] == "user":
             replacement.add_user_message(message["content"])

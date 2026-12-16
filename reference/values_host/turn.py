@@ -5,9 +5,13 @@ other. A pane that fails stops alone, and says why in plain words. A pane that h
 stays stopped for the rest of its conversation, because its conversation now lacks a reply the
 other panes have. The turn has a deadline, and every pane is done by it.
 
-Before each model request, the turn asks a spending gate whether the request may be sent. The
-gate answers with what to tell it once the request is over: the usage the provider reported,
-or None when it reported none."""
+A reply that asks for tools has them called, one after another in the order the model gives
+them, and each result goes back to the model as a tool result. A pane makes at most the set
+number of tool calls in one turn, and the call that would pass it stops the pane.
+
+Before each model request, including the one that follows a tool call, the turn asks a spending
+gate whether the request may be sent. The gate answers with what to tell it once the request is
+over: the usage the provider reported, or None when it reported none."""
 
 from __future__ import annotations
 
@@ -15,7 +19,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 
-from values_host.pane import Kind, Pane, Reply, TooLarge, fallback
+from values_host.pane import Kind, Pane, Reply, TooLarge, ToolCall, ToolUse, fallback, not_offered
 from values_host.provider import Answer, NotFound, Provider, ProviderError, Usage
 from values_host.settings import Settings
 
@@ -40,13 +44,15 @@ def _settled(usage: Usage | None) -> None:
 class Outcome:
     """How a turn ended in one pane: with a reply, or stopped with the reason. Notices are what
     else the pane says, such as a declared model that failed to load. `usage` holds what each
-    request of the turn used, as the provider reported it."""
+    request of the turn used, as the provider reported it, and `tool_uses` each tool call the
+    turn made, with what went back to the model."""
 
     index: int
     reply: Reply | None = None
     stopped: str | None = None
     notices: tuple[str, ...] = ()
     usage: tuple[Usage, ...] = ()
+    tool_uses: tuple[ToolUse, ...] = ()
 
 
 async def run(
@@ -89,6 +95,7 @@ async def _in_pane(
     pane.add_user_message(text)
     notices: list[str] = []
     usage: list[Usage] = []
+    uses: list[ToolUse] = []
     try:
         async with asyncio.timeout_at(deadline):
             while True:
@@ -104,18 +111,35 @@ async def _in_pane(
                     )
                     continue
                 usage.append(answer.usage)
-                break
+                if not answer.reply.tool_calls:
+                    break
+                pane.add_reply(answer.reply)
+                for call in answer.reply.tool_calls:
+                    if len(uses) == settings.tool_calls_per_turn:
+                        reason = (
+                            f"The model asked for more than {settings.tool_calls_per_turn} tool calls, "
+                            "the most a pane may make in one turn."
+                        )
+                        return _stop(index, pane, reason, notices, usage, uses)
+                    use = await _call(pane, call)
+                    uses.append(use)
+                    pane.add_tool_result(call.id, use.result)
     except TimeoutError:
         reason = f"This turn reached its limit of {settings.turn_deadline:g} seconds before this pane finished."
-        return _stop(index, pane, reason, notices, usage)
+        return _stop(index, pane, reason, notices, usage, uses)
     except (TooLarge, Refused, ProviderError) as error:
-        return _stop(index, pane, str(error), notices, usage)
-    if answer.reply.tool_calls:
-        return _stop(index, pane, "The model asked to call a tool, and this pane has no tools.", notices, usage)
+        return _stop(index, pane, str(error), notices, usage, uses)
     pane.add_reply(answer.reply)
     if answer.finish == "length":
         notices.append(f"The reply reached this pane's limit of {pane.reply_limit:,} tokens, and may be cut short.")
-    return Outcome(index, reply=answer.reply, notices=tuple(notices), usage=tuple(usage))
+    return Outcome(index, reply=answer.reply, notices=tuple(notices), usage=tuple(usage), tool_uses=tuple(uses))
+
+
+async def _call(pane: Pane, call: ToolCall) -> ToolUse:
+    """One tool call. In a pane without tools, the call fails as a call to a tool not offered."""
+    if pane.tools is None:
+        return not_offered(call)
+    return await pane.tools.call(call)
 
 
 async def _request(pane: Pane, provider: Provider, gate: Gate) -> Answer:
@@ -133,6 +157,8 @@ async def _request(pane: Pane, provider: Provider, gate: Gate) -> Answer:
         settle(usage)
 
 
-def _stop(index: int, pane: Pane, reason: str, notices: list[str], usage: list[Usage]) -> Outcome:
+def _stop(
+    index: int, pane: Pane, reason: str, notices: list[str], usage: list[Usage], uses: list[ToolUse]
+) -> Outcome:
     pane.stopped = reason
-    return Outcome(index, stopped=reason, notices=tuple(notices), usage=tuple(usage))
+    return Outcome(index, stopped=reason, notices=tuple(notices), usage=tuple(usage), tool_uses=tuple(uses))

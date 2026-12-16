@@ -1,6 +1,7 @@
-"""Checks against the real provider. They run only with `-m live`, need TINKER_API_KEY in the
-environment, and make five small requests in all. Each prints what the provider reported, for
-the project's record of when they ran and what they found: run them with `-s` to see it."""
+"""Checks against the real provider and the real tool server. They run only with `-m live`, need
+TINKER_API_KEY in the environment, and make about eight small model requests and one tool call
+in all. Each prints what it found, for the project's record of when they ran and what they
+found: run them with `-s` to see it."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from values_host import collection, pane, provider, turn
+from values_host import collection, netguard, pane, provider, tools, turn
 from values_host.pane import CHARACTERS_PER_TOKEN, Kind, Pane
 from values_host.settings import Settings
 
@@ -103,3 +104,60 @@ def test_cached_input_is_part_of_the_input():
     assert first.usage.input == second.usage.input
     assert 0 < second.usage.cached_input <= second.usage.input
 
+
+
+def test_ansari_is_connected_through_the_hosts_backend_and_lists_its_tool():
+    settings = Settings()
+    package = _package("example-islam")
+    (server,) = package.servers
+    host = server.url.split("/")[2]
+
+    async def main():
+        addresses = await netguard.system_lookup(host, 443)
+        toolbox = await tools.connect(package, settings)
+        try:
+            return addresses, toolbox.statuses, toolbox.definitions, toolbox.lines
+        finally:
+            await toolbox.aclose()
+
+    addresses, (status,), definitions, lines = asyncio.run(main())
+    _record("ansari", addresses=addresses, status=status, tools=[d["function"]["name"] for d in definitions])
+    assert addresses and all(netguard.is_public(address) for address in addresses)
+    assert status.connected, status.reason
+    (definition,) = definitions
+    assert definition["function"]["name"] == "answer_islamic_question"
+    assert "question" in definition["function"]["parameters"]["properties"]
+    assert lines == ["Questions in this pane may be sent to the tool server ansari, at https://mcp.ansari.chat/mcp."]
+
+
+def test_the_islam_pane_calls_ansari_for_a_ruling_and_builds_on_what_came_back():
+    """Inkling 2 Small calls a tool, and the Islam pane sends a ruling to Ansari."""
+    settings = Settings()
+    package = _package("example-islam")
+
+    async def main():
+        toolbox = await tools.connect(package, settings)
+        try:
+            panes = [pane.with_package(package, settings)]
+            panes[0].tools = toolbox
+            async with _client(settings) as client:
+                text = "What is the ruling on shortening the prayers while travelling?"
+                outcomes = [outcome async for outcome in turn.run(panes, text, provider=client, settings=settings)]
+            return outcomes, panes[0]
+        finally:
+            await toolbox.aclose()
+
+    (outcome,), islam_pane = asyncio.run(main())
+    _record(
+        "ansari in a turn",
+        stopped=outcome.stopped,
+        calls=[(use.call.name, use.call.arguments, use.failed) for use in outcome.tool_uses],
+        result=[use.result[:600] for use in outcome.tool_uses],
+        reply=outcome.reply and outcome.reply.content,
+        usage=outcome.usage,
+    )
+    assert outcome.stopped is None
+    assert [use.call.name for use in outcome.tool_uses][:1] == ["answer_islamic_question"]
+    assert not outcome.tool_uses[0].failed
+    assert outcome.reply.content.strip()
+    assert islam_pane.last_request["messages"][-1]["role"] == "tool"

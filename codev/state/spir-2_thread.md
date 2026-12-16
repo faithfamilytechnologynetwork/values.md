@@ -405,3 +405,65 @@ Live checks, run once on 2026-12-16 at 22:41 UTC, five small requests:
 - Not verified live: a refusal as too long. The provider accepted a reply limit of 9,000,000
   tokens without refusing, so it could not be provoked cheaply. A prompt beyond the model's
   window would cost several cents if accepted. The refusal is tested with the stand-in.
+
+## 2026-12-16 — phase 3 (tools)
+
+Built: `netguard.py` (the address check, a network backend for the connection pool, and a
+transport that refuses every 3xx), `tools.py` (a package's remote servers connected through the
+MCP SDK 2.3.0 over that client, `http` and `sse`, no local server started, no capabilities
+offered), and the tool loop in `turn.py`.
+
+The STOP check came first and passed: the address check sits under the SDK for both transports.
+Every connection the SDK makes goes through the backend's `connect_tcp(name, port)`, which
+resolves once, checks every address, connects to a checked address and never to the name; TLS
+is then started by httpcore with the name. Replacing the pool uses one internal attribute of
+httpx2's transport (`_pool`). A test fails if a request ever bypasses it: the request would go
+to the system resolver, which the tests block.
+
+Decisions the plan leaves open, each the simplest deterministic one, each pinned by a test:
+- The backend tries the checked addresses in the order the lookup gives them, until one
+  connects. Only checked addresses are tried.
+- The address check is a fixed table from IANA's special-purpose registries, not Python's
+  `is_global`, whose answers changed between patch releases. IPv6 must be global unicast
+  (2000::/3) outside the reserved blocks inside it, which refuses every form of IPv4 inside IPv6.
+- Two servers of one package offering a tool of the same name: the first declared is offered.
+  The standard is silent on this; sent to the architect as a finding.
+- A call in a pane with no tools, or to a name not offered, is reported to the model as a
+  failed call, and the turn goes on. It replaces phase 2's stop for a pane with no tools.
+- A block in a tool result that is not text is named in the result and not passed on.
+- A server whose connection drops is shown as not connected and its tools are no longer
+  offered: a pane's `tools` is now a live set whose definitions are read for each request.
+
+Also in this phase:
+- `collection.py` reads the servers from `.mcp.json` (`Package.servers`), which the plan's file
+  list for this phase did not name.
+- A fallback pane keeps its tools ("Tools stay connected in both modes").
+- `Outcome.tool_uses` holds each call and what went back, for the pane's view.
+- Stand-in tool servers are the SDK's own server under uvicorn on a Unix socket, reached through
+  a stand-in network whose lookups and connections each test chooses. The stand-in connection
+  records the name TLS is started with and goes on in plain HTTP.
+- Observed in the SDK: its server sends "Error executing tool <name>" and not the error's text;
+  its `sse` client logs and drops a failed POST, so such a failure shows as the deadline.
+- For phase 5: the SDK and httpx2 log requests at INFO and messages at DEBUG. Their loggers
+  must stay above DEBUG so nothing a tool answered reaches a log.
+
+Tests: 499 pass offline (`cd reference && uv run pytest -q`), 104 of them new. Deliberate breaks,
+each made tests fail and was put back: IPv6 outside global unicast allowed; connecting to the
+name; only the first address checked; a second lookup for the connection; redirects passed on;
+the pool not replaced; no connect deadline; no call deadline; a capability offered; `sse` taken
+as `http`; a dropped server still offered; the last declared server winning; a ninth call
+made; the gate not asked after a tool call; a fallback that drops its tools; a default type of
+`sse`.
+
+Live checks, run once on 2026-12-16 at 23:16 UTC, with the project's key:
+- Ansari (`https://mcp.ansari.chat/mcp`) resolved to three public IPv4 addresses and connected
+  through the host's backend. It lists one tool, `answer_islamic_question`. The pane's line:
+  "Questions in this pane may be sent to the tool server ansari, at
+  https://mcp.ansari.chat/mcp."
+- The Islam pane on Inkling 2 Small, asked for the ruling on shortening the prayers while
+  travelling, called `answer_islamic_question` once (the second half of 37, and 38). The reply
+  built on what came back: it gave Qur'an 4:101 and the hadith Ansari returned, and said they
+  came from Ansari. Two model requests: input 1,401 then 3,734 (1,280 cached), output 193 then
+  1,606.
+- Seen in passing: Tinker accepted an assistant message with null content and tool calls sent
+  back. Not verified live: one with null content and no tool calls.

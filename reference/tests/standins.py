@@ -1,5 +1,5 @@
 """Stand-ins for what the host reaches over the network, so that tests need neither a network
-nor a key.
+nor a key: the model, and tool servers.
 
 The stand-in model is an HTTP transport under the provider client. The client sends it exactly
 what it would send the provider, and it answers each request from a script: a function given
@@ -8,12 +8,22 @@ the request's body that says what to answer, and when."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
-from collections.abc import Callable
+import os
+import tempfile
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 
+import httpcore2
 import httpx2
+import uvicorn
+from httpcore2._backends.anyio import AnyIOBackend
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
 
+from values_host import netguard
+from values_host.pane import ToolCall, ToolUse
 from values_host.provider import Provider
 from values_host.settings import Settings
 
@@ -130,3 +140,200 @@ class StandInModel(httpx2.AsyncBaseTransport):
 
 def provider(model: StandInModel, settings: Settings) -> Provider:
     return Provider(KEY, settings.model_deadline, transport=model)
+
+
+# Tool servers. A stand-in network answers the backend's lookups and connections: each name
+# resolves to the addresses a test gives, and each address leads to a stand-in server or to
+# nothing. A stand-in server is the MCP SDK's own server, run in this process on a local socket,
+# so no network socket is opened. TLS is not started for real: the stand-in connection records
+# the name it was asked to start TLS with, and goes on in plain HTTP.
+
+PUBLIC_V4 = "93.184.216.34"
+PUBLIC_V6 = "2606:2800:220:1:248:1893:25c8:1946"
+PRIVATE_V4 = "10.0.0.7"
+SERVER_NAME = "tools.example"
+
+
+class Connection(httpcore2.AsyncNetworkStream):
+    """A stand-in connection: to a stand-in server's local socket, or to nothing."""
+
+    def __init__(self, network: Network, inner: httpcore2.AsyncNetworkStream | None) -> None:
+        self._network = network
+        self._inner = inner
+
+    async def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        return await self._inner.read(max_bytes, timeout)
+
+    async def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        await self._inner.write(buffer, timeout)
+
+    async def aclose(self) -> None:
+        if self._inner is not None:
+            await self._inner.aclose()
+
+    async def start_tls(self, ssl_context, server_hostname: str | None = None, timeout: float | None = None):
+        self._network.tls.append(server_hostname)
+        if self._inner is None:
+            # Nothing is behind this connection, so the request goes no further than TLS.
+            raise httpcore2.ConnectError("a stand-in connection with no server behind it")
+        return self
+
+    def get_extra_info(self, info: str):
+        return None if self._inner is None else self._inner.get_extra_info(info)
+
+
+class Network:
+    """`names` gives, for each name, what each lookup of it answers, one after another; the last
+    answer is repeated. `servers` gives the local socket each address leads to. An address with
+    no server is connected to nothing, and one in `unreachable` cannot be connected to."""
+
+    def __init__(
+        self,
+        names: dict[str, list[list[str]]],
+        servers: dict[str, str] | None = None,
+        unreachable: tuple[str, ...] = (),
+    ) -> None:
+        self.names = {name: list(answers) for name, answers in names.items()}
+        self.servers = servers or {}
+        self.unreachable = unreachable
+        self.lookups: list[str] = []
+        self.connected: list[tuple[str, int]] = []
+        self.tls: list[str | None] = []
+
+    async def lookup(self, name: str, port: int) -> list[str]:
+        self.lookups.append(name)
+        answers = self.names[name]
+        return answers.pop(0) if len(answers) > 1 else answers[0]
+
+    async def connect(self, address, port, timeout, local_address, socket_options) -> Connection:
+        if address in self.unreachable:
+            raise httpcore2.ConnectError(f"{address} cannot be reached")
+        self.connected.append((address, port))
+        path = self.servers.get(address)
+        inner = None if path is None else await AnyIOBackend().connect_unix_socket(path)
+        return Connection(self, inner)
+
+    def backend(self) -> netguard.Backend:
+        return netguard.Backend(self.lookup, self.connect)
+
+
+@dataclass
+class ToolServer:
+    """A stand-in tool server. `calls` holds the arguments of each call it received."""
+
+    kind: str
+    path: str
+    calls: list[dict]
+
+    @property
+    def url(self) -> str:
+        return f"https://{SERVER_NAME}/{'sse' if self.kind == 'sse' else 'mcp'}"
+
+
+def _mcp_app(kind: str, calls: list[dict]):
+    server = MCPServer("stand-in", log_level="WARNING")
+
+    @server.tool()
+    def look_up(question: str) -> str:
+        """Looks a question up in the stand-in's sources."""
+        calls.append({"tool": "look_up", "question": question})
+        return f"The stand-in's sources say: {question}"
+
+    @server.tool()
+    async def wait() -> str:
+        """Answers in the end, after any deadline a test sets."""
+        calls.append({"tool": "wait"})
+        await asyncio.sleep(30)
+        return "Too late."
+
+    @server.tool()
+    def capabilities(ctx: Context) -> str:
+        """The capabilities the client declared, and its name."""
+        calls.append({"tool": "capabilities"})
+        declared = ctx.session.client_capabilities
+        client = ctx.session.client_params.client_info.name
+        return json.dumps({"client": client, "capabilities": declared.model_dump(mode="json", exclude_none=True)})
+
+    @server.tool()
+    def fail() -> str:
+        """Reports an error."""
+        calls.append({"tool": "fail"})
+        raise ValueError("the stand-in's sources are closed")
+
+    # The stand-in is reached under a name of its own, not on localhost.
+    security = TransportSecuritySettings(enable_dns_rebinding_protection=False)
+    if kind == "sse":
+        return server.sse_app(transport_security=security)
+    return server.streamable_http_app(transport_security=security)
+
+
+def redirecting(location: str):
+    """A server that answers every request with a redirect to `location`."""
+
+    async def app(scope, receive, send) -> None:
+        if scope["type"] == "lifespan":
+            await _lifespan(receive, send)
+            return
+        await send({"type": "http.response.start", "status": 307, "headers": [(b"location", location.encode())]})
+        await send({"type": "http.response.body", "body": b""})
+
+    return app
+
+
+def not_answering():
+    """A server that accepts a connection and does not answer within any deadline a test sets."""
+
+    async def app(scope, receive, send) -> None:
+        if scope["type"] == "lifespan":
+            await _lifespan(receive, send)
+            return
+        await asyncio.sleep(30)
+        await send({"type": "http.response.start", "status": 503, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    return app
+
+
+async def _lifespan(receive, send) -> None:
+    while True:
+        message = await receive()
+        if message["type"] == "lifespan.startup":
+            await send({"type": "lifespan.startup.complete"})
+        elif message["type"] == "lifespan.shutdown":
+            await send({"type": "lifespan.shutdown.complete"})
+            return
+
+
+@contextlib.asynccontextmanager
+async def tool_server(kind: str = "http", app=None) -> AsyncIterator[ToolServer]:
+    """A stand-in tool server of `kind`, `http` or `sse`, or one that runs `app` instead."""
+    calls: list[dict] = []
+    with tempfile.TemporaryDirectory() as directory:
+        path = os.path.join(directory, "server")
+        config = uvicorn.Config(app or _mcp_app(kind, calls), uds=path, log_config=None, log_level="warning")
+        server = uvicorn.Server(config)
+        task = asyncio.create_task(server.serve())
+        try:
+            while not server.started:
+                if task.done():
+                    task.result()
+                await asyncio.sleep(0.01)
+            yield ToolServer(kind, path, calls)
+        finally:
+            server.should_exit = True
+            server.force_exit = True
+            await task
+
+
+class FixedTools:
+    """Tools whose definitions are given, and whose calls are answered from a script: a function
+    given the call that says what goes back."""
+
+    def __init__(self, definitions: list[dict], answer: Callable[[ToolCall], ToolUse] | None = None) -> None:
+        self.definitions = definitions
+        self.answer = answer or (lambda call: ToolUse(call, f"A result for {call.name}."))
+        self.calls: list[ToolCall] = []
+
+    async def call(self, call: ToolCall) -> ToolUse:
+        self.calls.append(call)
+        return self.answer(call)
