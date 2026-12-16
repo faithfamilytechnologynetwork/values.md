@@ -29,7 +29,9 @@ from values_browser.settings import Settings
 PACKAGES_DIR = changes.COLLECTION
 README_FILE = "README.md"
 REFERENCES_DIR = "references"
-SKILL_FILES = ("SKILL.md", "skill.md")  # the checker's order: skill.md only when there is no SKILL.md
+# A skill's file, in the order the checker looks for it (`skills._skill_codes`): `skill.md`
+# only when there is no `SKILL.md`.
+SKILL_FILES = ("SKILL.md", "skill.md")
 
 # What each kind of claim means, as the standard defines it.
 STANDARD_CLAIMS = {
@@ -293,7 +295,9 @@ def _skills(folder: Path, where: str, settings: Settings) -> tuple[Skill, ...]:
     found = []
     for skill_dir in sorted(entry for entry in os.listdir(directory) if (directory / entry).is_dir()):
         present = os.listdir(directory / skill_dir)
-        file_name = next(name for name in SKILL_FILES if name in present)
+        file_name = next((name for name in SKILL_FILES if name in present), None)
+        if file_name is None:
+            raise ValueError(f"skill folder {skill_dir!r} has no skill file, which a valid package always has")
         frontmatter = skills._frontmatter(directory / skill_dir / file_name)
         link = repository_link(settings, "blob", f"{where}/{skills.SKILLS_DIR}/{skill_dir}/{file_name}")
         found.append(Skill(frontmatter["name"], frontmatter["description"], Link(link, f"{skills.SKILLS_DIR}/{skill_dir}/{file_name}")))

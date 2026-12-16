@@ -1167,6 +1167,27 @@ def all_or_nothing() -> list[str]:
     return found
 
 
+def page_guards() -> list[str]:
+    """Reading a page refuses, with an error naming the cause, what the collection rules
+    never let through: a local server and a skill folder with no skill file."""
+    found = []
+    report = collection.judge(RULE_FIXTURES / "accepted", settings.load()).packages["accepted"].report
+    with tempfile.TemporaryDirectory() as temporary:
+        for label, damage, says in (
+            ("a local server", lambda folder: (folder / ".mcp.json").write_text('{"mcpServers": {"tool": {"command": "run"}}}', encoding="utf-8"), "'tool'"),
+            ("a skill folder with no skill file", lambda folder: (folder / "skills" / "empty").mkdir(parents=True), "'empty'"),
+        ):
+            folder = Path(temporary) / label.replace(" ", "-") / "accepted"
+            shutil.copytree(RULE_FIXTURES / "accepted" / "accepted", folder)
+            damage(folder)
+            try:
+                page.read(folder, report, settings.load())
+                found.append(f"a page was read for a package with {label}")
+            except Exception as error:
+                if not isinstance(error, ValueError) or says not in str(error):
+                    found.append(f"reading a package with {label} raised {error!r}, not a ValueError naming it")
+    return found
+
 def no_built_pages() -> list[str]:
     """The repository holds no built page. Git's pattern is shown to reach into folders by
     finding the templates."""
@@ -1208,6 +1229,7 @@ TESTS = [
     footer,
     chatbot_link,
     all_or_nothing,
+    page_guards,
     no_built_pages,
 ]
 
