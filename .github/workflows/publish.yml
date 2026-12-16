@@ -30,6 +30,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Run by hand, the workflow can be started on any branch, and would then publish that
+      # branch and push it to main. It publishes main alone.
+      - name: refuse any branch but main
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "publish runs on main alone, and this run is on $GITHUB_REF"
+            exit 1
+          fi
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
       - name: Install the browser's environment

@@ -179,11 +179,12 @@ change on `main`.
 It needs GitHub Pages turned on for the repository, with GitHub Actions as its source. Its
 `build` job:
 
-1. builds the site with `build values/ --out _site`;
-2. writes the marketplace file with `marketplace values/ --write .claude-plugin/marketplace.json`;
-3. when the file changed, commits it as `github-actions[bot]` and pushes the commit to
+1. fails at once on any branch but `main`, which a run by hand could otherwise be started on;
+2. builds the site with `build values/ --out _site`;
+3. writes the marketplace file with `marketplace values/ --write .claude-plugin/marketplace.json`;
+4. when the file changed, commits it as `github-actions[bot]` and pushes the commit to
    `main`;
-4. uploads the site, which its `deploy` job then publishes to GitHub Pages.
+5. uploads the site, which its `deploy` job then publishes to GitHub Pages.
 
 When a package is refused, or the site or the file cannot be made for any other reason, the
 job stops before the commit and the upload: nothing is committed or published, and the site

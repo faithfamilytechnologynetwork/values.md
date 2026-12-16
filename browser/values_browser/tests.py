@@ -1808,6 +1808,7 @@ def marketplace_all_or_nothing() -> list[str]:
 
 PUBLISH_PATHS = ["values/**", "browser/**", ".github/workflows/publish.yml"]
 PUBLISH_GRANTS = {"build": {"contents": "write"}, "deploy": {"pages": "write", "id-token": "write"}}
+PUBLISH_GUARD = '[ "$GITHUB_REF" != "refs/heads/main" ]'
 PUBLISH_STEPS = (
     "values_browser build values/ --out _site",
     "values_browser marketplace values/ --write .claude-plugin/marketplace.json",
@@ -1824,10 +1825,11 @@ def _step_index(steps: list[dict], marker: str) -> int | None:
 
 
 def _publish_problems(document: dict, text: str) -> list[str]:
-    """Runs only on a push to main that touches the collection or the program, or by hand.
-    Reads the repository and nothing more, except that build may write contents and deploy
-    may publish to Pages. One run at a time, none cancelled. The commit and the upload come
-    after the build and the marketplace file, and no step runs once an earlier one fails."""
+    """Runs only on a push to main that touches the collection or the program, or by hand,
+    and its first step fails a run on any branch but main. Reads the repository and nothing
+    more, except that build may write contents and deploy may publish to Pages. One run at a
+    time, none cancelled. The commit and the upload come after the build and the marketplace
+    file, and no step runs once an earlier one fails."""
     found = []
     if document.get("permissions") != {"contents": "read"}:
         found.append(f"the top-level permissions are {document.get('permissions')!r}, not exactly contents: read")
@@ -1852,6 +1854,8 @@ def _publish_problems(document: dict, text: str) -> list[str]:
     if deploy.get("needs") != "build" or (environment.get("name") if isinstance(environment, dict) else environment) != "github-pages":
         found.append("deploy does not need build, or does not run in the github-pages environment")
     steps = (jobs.get("build") or {}).get("steps") or []
+    if _step_index(steps, PUBLISH_GUARD) != 0 or "exit 1" not in steps[0].get("run", "") or steps[0].get("shell") != "bash":
+        found.append("the build job's first step does not fail a run on any branch but main")
     order = [_step_index(steps, marker) for marker in PUBLISH_STEPS]
     if None in order or order != sorted(order):
         found.append(f"the build job's steps for {list(PUBLISH_STEPS)} are at {order}, not present and in that order")
@@ -1887,6 +1891,8 @@ def publish_permissions() -> list[str]:
         "the upload before the marketplace file": lambda broken: steps(broken).insert(3, steps(broken).pop(_step_index(steps(broken), "actions/upload-pages-artifact@"))),
         "an upload that runs after a failure": lambda broken: steps(broken)[-1].__setitem__("if", "always()"),
         "deploy without the github-pages environment": lambda broken: broken["jobs"]["deploy"].pop("environment"),
+        "no guard against a branch but main": lambda broken: steps(broken).pop(0),
+        "the guard after the build": lambda broken: steps(broken).insert(5, steps(broken).pop(0)),
     }
     for label, damage in breaks.items():
         broken = YAML(typ="safe").load(text)
