@@ -1,9 +1,27 @@
 id: '2'
 title: reference-implementation-inkli
 protocol: spir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: phase_1
+    title: 'Panes: the collection and what each pane sends'
+    status: in_progress
+  - id: phase_2
+    title: Turns with the model
+    status: pending
+  - id: phase_3
+    title: Tools
+    status: pending
+  - id: phase_4
+    title: Spending and limits
+    status: pending
+  - id: phase_5
+    title: The page
+    status: pending
+  - id: phase_6
+    title: Deployment, documentation and checks
+    status: pending
+current_plan_phase: phase_1
 gates:
   spec-approval:
     status: approved
@@ -19,7 +37,7 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 started_at: '2026-11-21T03:08:34.425Z'
-updated_at: '2026-12-16T22:04:36.878Z'
+updated_at: '2026-12-16T22:04:41.246Z'
