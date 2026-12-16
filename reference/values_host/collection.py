@@ -4,6 +4,7 @@ each time the list is asked for, and nothing is kept between one reading and the
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from values_checker import render, rules
@@ -63,11 +64,13 @@ class Package:
     models: tuple[DeclaredModel, ...]
     offered_models: tuple[DeclaredModel, ...]
 
-    @property
+    # Each is rendered once, when it is first asked for, so a pane's prompt and reminder stay the
+    # same for the life of its conversation and are not read from disk for every request.
+    @cached_property
     def wrapper(self) -> str:
         return render.wrapper(self.name, self.steward_name, self.body)
 
-    @property
+    @cached_property
     def reminder(self) -> str:
         return render.reminder(self.name, self.core)
 

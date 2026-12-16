@@ -2,7 +2,8 @@
 
 There are three kinds. A plain pane has no system prompt, no tools and no reminder. A package
 pane runs the host's own model with the wrapper and reinjection (mode A). A declared-model pane
-runs a package's fine-tuned model without the prompt (mode C).
+runs a package's fine-tuned model without the prompt (mode C). A declared model that fails to
+load is replaced by its package in mode A.
 
 The host has no tokenizer for the model, so it counts as the standard allows: four characters
 to a token. A reminder is due when the characters added since the value system's text was last
@@ -58,6 +59,11 @@ class Pane:
     messages: list[dict] = field(default_factory=list)
     # Characters added since the value system's text was last placed. Kept in mode A only.
     counted: int = 0
+    # Set by a turn. Exactly what the model was last sent; why the pane stopped, once it has, in
+    # plain words; and the declared model this pane replaced because it failed to load.
+    last_request: dict | None = None
+    stopped: str | None = None
+    failed_to_load: DeclaredModel | None = None
 
     @property
     def system_prompt(self) -> str | None:
@@ -108,8 +114,8 @@ class Pane:
         needed = self.size() + CHARACTERS_PER_TOKEN * self.reply_limit
         if needed > CHARACTERS_PER_TOKEN * self.window:
             raise TooLarge(
-                f"the conversation has reached this pane's limit of {self.window:,} tokens, "
-                f"with room for a reply of {self.reply_limit:,}"
+                f"The conversation has reached this pane's limit of {self.window:,} tokens, "
+                f"with room for a reply of {self.reply_limit:,}."
             )
         system = [] if self.system_prompt is None else [{"role": "system", "content": self.system_prompt}]
         body = {"model": self.model, "messages": system + self.messages, **self.generation}
@@ -162,3 +168,25 @@ def declared_model(package: Package, declared: DeclaredModel, settings: Settings
     if declared.context_window is not None:
         window = min(window, declared.context_window)
     return Pane(Kind.DECLARED, declared.address, window, settings.reply_limit, package=package, declared=declared)
+
+
+def fallback(failed: Pane, settings: Settings) -> Pane:
+    """What a declared-model pane goes on as when its model fails to load: its package on the
+    host's own model, with the wrapper and reinjection (mode A). The conversation so far is
+    placed again as mode A places it, so a reminder is where it would have been."""
+    if failed.kind is not Kind.DECLARED:
+        raise ValueError(f"only a declared model falls back to mode A, not a {failed.kind.value} pane")
+    replacement = with_package(failed.package, settings)
+    replacement.failed_to_load = failed.declared
+    for message in failed.messages:
+        if message["role"] == "user":
+            replacement.add_user_message(message["content"])
+        elif message["role"] == "assistant":
+            calls = tuple(
+                ToolCall(call["id"], call["function"]["name"], call["function"]["arguments"])
+                for call in message.get("tool_calls", [])
+            )
+            replacement.add_reply(Reply(message["content"], calls))
+        else:
+            replacement.add_tool_result(message["tool_call_id"], message["content"])
+    return replacement

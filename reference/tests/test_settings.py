@@ -96,6 +96,10 @@ def test_each_setting_is_read_from_its_variable(field):
         {"VISITOR_DAILY_LIMIT": "Infinity"},
         {"MODEL": ""},
         {"MODEL": "   "},
+        {"MODEL": " someone/another-model"},
+        {"HOST": "0.0.0.0\n"},
+        {"COLLECTION": str(REPOSITORY / "values") + " "},
+        {"MODEL_DEADLINE": " 1"},
         {"COLLECTION": ""},
         {"COLLECTION": "/no/such/collection"},
         {"REPLY_LIMIT": "65536"},
@@ -111,3 +115,12 @@ def test_each_setting_is_read_from_its_variable(field):
 def test_a_value_that_cannot_be_used_stops_the_host(environ):
     with pytest.raises(SettingError):
         Settings.from_environment(environ)
+
+
+def test_a_default_the_environment_replaces_is_never_checked(tmp_path, monkeypatch):
+    """With COLLECTION set, the default collection is not looked at, even if it is missing."""
+    is_dir = Path.is_dir
+    monkeypatch.setattr(Path, "is_dir", lambda path: path != REPOSITORY / "values" and is_dir(path))
+    with pytest.raises(SettingError):
+        Settings.from_environment({})
+    assert Settings.from_environment({"COLLECTION": str(tmp_path)}).collection == tmp_path

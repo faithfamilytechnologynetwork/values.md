@@ -1,5 +1,5 @@
-"""Shared helpers. Every test runs with sockets disabled (see pyproject.toml), except those
-marked `live`."""
+"""Shared helpers. Every test runs with network sockets disabled (see pyproject.toml), except
+those marked `live`, which run only with `-m live`."""
 
 from __future__ import annotations
 
@@ -11,10 +11,18 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
+import pytest
+
 from values_host.settings import REPOSITORY
 
 FIXTURES = REPOSITORY / "spec" / "fixtures"
 COLLECTION = REPOSITORY / "values"
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        if item.get_closest_marker("live"):
+            item.add_marker(pytest.mark.enable_socket)
 
 
 def fixture_entries() -> list[dict]:

@@ -265,3 +265,35 @@ def test_reasoning_is_in_no_later_request_and_is_not_counted():
     package_pane.add_user_message("And?")
     assert "A private chain of thought." not in json.dumps(package_pane.request())
     assert package_pane.counted == len("Why?") + len("Because.") + len("And?")
+
+
+def test_a_fallback_places_the_conversation_as_mode_a_places_it(tmp_path):
+    package = _package(
+        tmp_path,
+        "models:\n"
+        "  - provider: tinker\n"
+        "    base: thinkingmachines/Inkling-2-Small\n"
+        "    adapter: tinker://run/sampler_weights/final\n"
+        "    prompt: omit\n"
+        "persistence:\n  reinject:\n    every-tokens: 1000\n",
+        "Be kind.\n",
+    )
+    declared = pane.declared_model(package, package.offered_models[0], Settings())
+    direct = pane.with_package(package, Settings())
+    for each in (declared, direct):
+        each.add_user_message("q" * 3_000)
+        each.add_reply(Reply("a" * 900, (ToolCall("call-1", "look_up", "{}"),)))
+        each.add_tool_result("call-1", "r" * 100)
+        each.add_reply(Reply("Done."))
+        each.add_user_message("next")
+    replacement = pane.fallback(declared, Settings())
+    assert replacement.kind is Kind.PACKAGE
+    assert replacement.failed_to_load == package.offered_models[0]
+    assert replacement.request() == direct.request()
+    assert replacement.counted == direct.counted
+    assert _reminders(replacement.request()) == [5]
+
+
+def test_only_a_declared_model_falls_back():
+    with pytest.raises(ValueError):
+        pane.fallback(pane.plain(Settings()), Settings())

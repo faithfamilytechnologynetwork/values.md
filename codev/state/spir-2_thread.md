@@ -348,3 +348,60 @@ Phase 1 review: Codex asked for changes and Claude approved; Gemini's quota was 
   window with no room for a reply is offered, and its pane stops at once. That is pinned by a
   test.
 341 tests pass, and two more deliberate breaks were caught.
+
+## 2026-12-16 — phase 2 (turns with the model)
+
+Built: `provider.py` (the Tinker client), `turn.py` (one message to every pane at once), the
+stand-in model in `tests/standins.py`, and tests for both. 395 tests pass with network sockets
+disabled, and the four checker commands pass.
+
+How it works:
+- The client sends the pane's request as built, with the key and the client name
+  `values-host/0.1.0`, and reads only the reply's text, tool calls, reasoning, finish reason and
+  usage. An answer in any other form is a failure with its reason, never an empty reply.
+- Each request has the model deadline, kept around the whole request. Each pane runs on its own
+  task inside the turn's deadline, and each outcome is handed on as soon as it is complete.
+- Before each request the turn asks a spending gate, which is told afterwards what the request
+  used, or nothing when it failed or was cut off. Here the gate lets everything through; phase
+  4 supplies the ledger.
+- A 404 for a declared model is a failure to load. The pane says which model failed and goes on
+  as its package in mode A, in the same turn.
+
+Decisions the spec leaves open, each the simplest deterministic one, each pinned by a test:
+- A pane that stops (a failure, a deadline, a refusal, a request too large) stays stopped for
+  the rest of its conversation, because it now lacks a reply the other panes have.
+- A declared model that fails after the conversation has begun: the conversation so far is
+  placed again as mode A places it, so the request is exactly what a mode A pane would send for
+  the same messages, reminders included. The standard says to go back to mode A with the prompt
+  and reinjection, and does not say how a conversation under way is counted. Sent to the
+  architect as a finding.
+- A reply cut at the limit is kept, and the pane says it may be cut short. A reply asking for a
+  tool stops a pane that has none; phase 3 gives tool calls their loop.
+
+Also in this phase:
+- The five deferred points from the phase 1 review are taken: defaults come from the fields; the
+  wrapper and reminder are rendered once; `offers` has a test; host test 33's mode A half is
+  asserted; a setting with spaces around it is refused.
+- The HTTP library is `httpx2`, the one the MCP SDK uses, so the host will have one.
+- Unix sockets are allowed in tests because asyncio's event loop needs a pair. Network sockets
+  stay blocked. Live tests are deselected unless run with `-m live`.
+- Two test files beyond the plan's list: `test_provider.py` and `test_cli.py`.
+
+Deliberate breaks, each made tests fail and was put back: no fallback; outcomes in the panes'
+order; no model deadline; the gate not told of a failure; the turn deadline not kept; a stopped
+pane asked again; cached input beyond the input accepted; defaults from a built `Settings`; the
+wrapper rendered on each access; the gate asked after sending; spaces around a setting kept; a
+fallback that replays nothing.
+
+Live checks, run once on 2026-12-16 at 22:41 UTC, five small requests:
+- Inkling 2 Small answered with `plain-speaking`'s wrapper as the system prompt (the first half
+  of 37). Provider input 452 tokens; the host's count, at four characters to a token, 450.75.
+- The `example-islam` checkpoint loaded from `base;adapter` and answered in mode C (39). Input
+  28, output 54.
+- `max_tokens` is honoured: with a reply limit of 32, output was 32 and the finish was `length`.
+- Cached input is part of the input: the same request twice reported input 1,107 both times,
+  with 0 and then 1,024 cached. Phase 4 charges the cached part at its own price and the rest
+  at the input price.
+- Not verified live: a refusal as too long. The provider accepted a reply limit of 9,000,000
+  tokens without refusing, so it could not be provoked cheaply. A prompt beyond the model's
+  window would cost several cents if accepted. The refusal is tested with the stand-in.

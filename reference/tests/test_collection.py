@@ -110,8 +110,15 @@ def test_a_model_declared_for_the_hosts_own_model_is_offered():
     assert declared[0].context_window == 65_536
 
 
-def test_a_model_declared_for_another_base_is_not_offered():
-    assert _islam(Settings(model="someone/another-model")).offered_models == ()
+def test_a_model_declared_for_another_base_is_not_offered_and_the_package_runs_in_mode_a():
+    settings = Settings(model="someone/another-model")
+    package = _islam(settings)
+    assert package.offered_models == ()
+    package_pane = pane.with_package(package, settings)
+    package_pane.add_user_message("Hello")
+    request = package_pane.request()
+    assert request["model"] == "someone/another-model"
+    assert request["messages"][0] == {"role": "system", "content": package.wrapper}
 
 
 def test_no_declared_model_is_offered_when_the_operator_switches_them_off():
@@ -160,3 +167,16 @@ def test_a_model_that_may_run_without_the_prompt_is_offered(tmp_path, prompt):
     (declared,) = _declaring(tmp_path, f"    prompt: {prompt}\n").offered_models
     assert declared.address == "thinkingmachines/Inkling-2-Small;tinker://run/sampler_weights/final"
     assert declared.context_window is None
+
+
+def test_a_packages_texts_are_rendered_once(monkeypatch):
+    calls = []
+    monkeypatch.setattr(collection.render, "wrapper", lambda *parts: calls.append("wrapper") or "the wrapper")
+    monkeypatch.setattr(collection.render, "reminder", lambda *parts: calls.append("reminder") or "the reminder")
+    package = _islam(Settings())
+    package_pane = pane.with_package(package, Settings())
+    for _ in range(3):
+        package_pane.add_user_message("Hello")
+        package_pane.request()
+        assert (package.wrapper, package.reminder) == ("the wrapper", "the reminder")
+    assert calls == ["wrapper", "reminder"]

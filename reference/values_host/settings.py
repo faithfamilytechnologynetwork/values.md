@@ -5,6 +5,7 @@ Amounts of money are in US dollars, and prices are per million tokens."""
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import re
 from collections.abc import Mapping
@@ -89,7 +90,9 @@ class Settings:
 
     @classmethod
     def from_environment(cls, environ: Mapping[str, str] = os.environ) -> Settings:
-        read = _Reader(environ, cls())
+        # The defaults are taken from the fields, not from a Settings built for them, so that a
+        # default the environment replaces is never checked.
+        read = _Reader(environ, {field.name: field.default for field in dataclasses.fields(cls)})
         return cls(
             collection=read.path("COLLECTION", "collection"),
             model=read.text("MODEL", "model"),
@@ -129,23 +132,26 @@ class _Reader:
     value, checked."""
 
     environ: Mapping[str, str]
-    defaults: Settings
+    defaults: Mapping[str, object]
 
     def _raw(self, name: str) -> str:
         value = self.environ[name]
         if not value.strip():
             raise SettingError(f"{name} is set but empty")
+        if value != value.strip():
+            raise SettingError(f"{name} begins or ends with a space or a line break: {value!r}")
         return value
 
     def text(self, name: str, field: str) -> str | None:
-        return self._raw(name) if name in self.environ else getattr(self.defaults, field)
+        """The text set, or the default, which is None for a setting that is off unless set."""
+        return self._raw(name) if name in self.environ else self.defaults[field]
 
     def path(self, name: str, field: str) -> Path:
-        return Path(self._raw(name)) if name in self.environ else getattr(self.defaults, field)
+        return Path(self._raw(name)) if name in self.environ else self.defaults[field]
 
     def switch(self, name: str, field: str) -> bool:
         if name not in self.environ:
-            return getattr(self.defaults, field)
+            return self.defaults[field]
         value = self.environ[name]
         if value not in SWITCH:
             raise SettingError(f"{name} must be on or off, not {value!r}")
@@ -153,7 +159,7 @@ class _Reader:
 
     def count(self, name: str, field: str) -> int:
         if name not in self.environ:
-            return getattr(self.defaults, field)
+            return self.defaults[field]
         value = self.environ[name]
         if not value.isascii() or not value.isdigit() or int(value) < 1:
             raise SettingError(f"{name} must be a whole number of at least 1, not {value!r}")
@@ -161,7 +167,7 @@ class _Reader:
 
     def seconds(self, name: str, field: str) -> float:
         if name not in self.environ:
-            return getattr(self.defaults, field)
+            return self.defaults[field]
         number = self._number(name)
         if number <= 0:
             raise SettingError(f"{name} must be a number of seconds above 0, not {self.environ[name]!r}")
@@ -169,14 +175,14 @@ class _Reader:
 
     def dollars(self, name: str, field: str) -> Decimal:
         if name not in self.environ:
-            return getattr(self.defaults, field)
+            return self.defaults[field]
         number = self._number(name)
         if number < 0:
             raise SettingError(f"{name} must not be negative, not {self.environ[name]!r}")
         return number
 
     def _number(self, name: str) -> Decimal:
-        value = self.environ[name]
+        value = self._raw(name)
         try:
             number = Decimal(value) if value.isascii() else None
         except InvalidOperation:

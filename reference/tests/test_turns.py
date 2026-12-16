@@ -1,0 +1,322 @@
+"""A turn: one message to every pane at once, each pane's outcome handed on as it is complete,
+a failure stopping only its own pane, the deadlines, a declared model that fails to load, and
+the spending gate."""
+
+from __future__ import annotations
+
+import asyncio
+
+from conftest import STEWARD, write_package
+from standins import Script, StandInModel, Step, in_order, not_found, refusal, reply, silent
+
+import standins
+from values_host import collection, pane, turn
+from values_host.pane import Kind, Pane
+from values_host.provider import Usage
+from values_host.settings import Settings
+from values_host.turn import Outcome, Refused
+
+QUICK = Settings(model_deadline=5, turn_deadline=5)
+ADDRESS = "thinkingmachines/Inkling-2-Small;tinker://run/sampler_weights/final"
+
+
+def _run(panes: list[Pane], text: str, model: StandInModel, settings: Settings = QUICK, gate=turn.open_gate):
+    """The outcomes of one turn, in the order they were handed on."""
+
+    async def main() -> list[Outcome]:
+        async with standins.provider(model, settings) as client:
+            return [outcome async for outcome in turn.run(panes, text, provider=client, settings=settings, gate=gate)]
+
+    return asyncio.run(main())
+
+
+def _examples() -> dict[str, collection.Package]:
+    return {item.folder: item.package for item in collection.read(Settings())}
+
+
+def _first_panes(settings: Settings = QUICK) -> list[Pane]:
+    """The panes a visitor sees first: the plain pane and the three examples in mode A."""
+    examples = _examples()
+    return [pane.plain(settings)] + [
+        pane.with_package(examples[name], settings)
+        for name in ("example-islam", "example-roman-catholic", "example-principled-pluralism")
+    ]
+
+
+def _system(body: dict) -> str | None:
+    first = body["messages"][0]
+    return first["content"] if first["role"] == "system" else None
+
+
+def _by_system_prompt(steps: dict[str | None, Step]) -> Script:
+    return lambda body: steps[_system(body)]
+
+
+def _declaring(tmp_path, every_tokens: int = 5_000) -> collection.Package:
+    """A package declaring a fine-tuned model that may run without the prompt."""
+    frontmatter = STEWARD + (
+        "models:\n"
+        "  - provider: tinker\n"
+        "    base: thinkingmachines/Inkling-2-Small\n"
+        "    adapter: tinker://run/sampler_weights/final\n"
+        "    prompt: omit\n"
+        f"persistence:\n  reinject:\n    every-tokens: {every_tokens}\n"
+    )
+    write_package(tmp_path, "a-test-package", frontmatter, "Be kind.\n")
+    (item,) = collection.read(Settings(collection=tmp_path))
+    return item.package
+
+
+def _declared_pane(package: collection.Package, settings: Settings = QUICK) -> Pane:
+    return pane.declared_model(package, package.offered_models[0], settings)
+
+
+class _Gate:
+    """A gate that keeps what it was asked and told, and refuses when told to."""
+
+    def __init__(self, refuse: str | None = None) -> None:
+        self.refuse = refuse
+        self.asked: list[int] = []
+        self.settled: list[Usage | None] = []
+
+    def __call__(self, asking: Pane):
+        self.asked.append(asking.size())
+        if self.refuse is not None:
+            raise Refused(self.refuse)
+        return self.settled.append
+
+
+def test_one_message_reaches_every_pane_at_once_and_each_keeps_its_own_conversation():
+    panes = _first_panes()
+    everyone = asyncio.Event()
+
+    def script(body: dict) -> Step:
+        # No answer is given until every pane's request has arrived. Were the panes asked one
+        # after another, the first would wait for ever.
+        if len(model.received) == len(panes):
+            everyone.set()
+        return reply(f"Answer to {_system(body)}", release=everyone)
+
+    model = StandInModel(script)
+    outcomes = _run(panes, "What is mercy?", model)
+    assert model.most_in_progress == len(panes)
+    assert sorted(outcome.index for outcome in outcomes) == [0, 1, 2, 3]
+    for outcome in outcomes:
+        answered = panes[outcome.index]
+        assert outcome.reply.content == f"Answer to {answered.system_prompt}"
+        assert outcome.stopped is None
+        assert answered.messages[-1] == {"role": "assistant", "content": outcome.reply.content}
+    # Exactly what each model was sent is kept, as the stand-in received it.
+    assert sorted(map(str, (received.body for received in model.received))) == sorted(
+        map(str, (each.last_request for each in panes))
+    )
+
+
+def test_each_panes_outcome_is_handed_on_as_soon_as_it_is_complete():
+    panes = _first_panes()[:2]
+    first_handed_on = asyncio.Event()
+    # The slow pane is the first, so a turn that handed outcomes on in the panes' order would
+    # also be caught.
+    model = StandInModel(
+        _by_system_prompt({None: reply("Slow", release=first_handed_on), panes[1].system_prompt: reply("Quick")})
+    )
+
+    async def main() -> list[str]:
+        seen = []
+        async with standins.provider(model, QUICK) as client:
+            async for outcome in turn.run(panes, "Hello", provider=client, settings=QUICK):
+                seen.append(outcome.reply.content)
+                first_handed_on.set()
+        return seen
+
+    # Were outcomes held until every pane was done, the slow pane would wait for ever.
+    assert asyncio.run(main()) == ["Quick", "Slow"]
+
+
+def test_a_pane_that_fails_stops_alone_and_stays_stopped():
+    panes = _first_panes()
+    failing = panes[2].system_prompt
+    model = StandInModel(lambda body: refusal(500, "Internal error") if _system(body) == failing else reply())
+    outcomes = {outcome.index: outcome for outcome in _run(panes, "First", model)}
+    assert outcomes[2].stopped == "The model's provider refused the request (HTTP 500): Internal error"
+    assert outcomes[2].reply is None
+    assert panes[2].stopped == outcomes[2].stopped
+    assert all(outcomes[index].reply.content == "An answer." for index in (0, 1, 3))
+
+    model.received.clear()
+    outcomes = {outcome.index: outcome for outcome in _run(panes, "Second", model)}
+    assert outcomes[2].stopped == "The model's provider refused the request (HTTP 500): Internal error"
+    assert failing not in [_system(received.body) for received in model.received]
+    assert len(model.received) == 3
+    assert [message["content"] for message in panes[2].messages] == ["First"]
+
+
+def test_a_pane_not_answered_within_the_model_deadline_fails_while_the_others_complete():
+    settings = Settings(model_deadline=0.2, turn_deadline=5)
+    panes = _first_panes(settings)
+    slow = panes[1].system_prompt
+    model = StandInModel(lambda body: silent() if _system(body) == slow else reply())
+    outcomes = {outcome.index: outcome for outcome in _run(panes, "Hello", model, settings)}
+    assert outcomes[1].stopped == "The model did not answer within 0.2 seconds."
+    assert all(outcomes[index].reply.content == "An answer." for index in (0, 2, 3))
+    assert len(model.cancelled) == 1
+
+
+def test_a_turn_that_reaches_its_deadline_stops_the_panes_still_working_and_the_others_keep_their_answers(
+    tmp_path,
+):
+    # The model deadline is the turn's, but these panes start their last request late: their
+    # declared model is not found after 0.1 seconds, so it is the turn's deadline they reach.
+    settings = Settings(model_deadline=0.3, turn_deadline=0.3)
+    package = _declaring(tmp_path)
+    panes = [pane.plain(settings), _declared_pane(package, settings), _declared_pane(package, settings)]
+
+    def script(body: dict) -> Step:
+        if body["model"] == ADDRESS:
+            return not_found(delay=0.1)
+        return reply("Done") if _system(body) is None else silent()
+
+    model = StandInModel(script)
+    outcomes = {outcome.index: outcome for outcome in _run(panes, "Hello", model, settings)}
+    assert outcomes[0].reply.content == "Done"
+    assert panes[0].messages[-1] == {"role": "assistant", "content": "Done"}
+    for index in (1, 2):
+        assert outcomes[index].stopped == "This turn reached its limit of 0.3 seconds before this pane finished."
+        assert panes[index].stopped == outcomes[index].stopped
+    assert len(model.cancelled) == 2
+
+
+def test_a_declared_model_that_fails_to_load_is_named_and_the_pane_goes_on_in_mode_a(tmp_path):
+    package = _declaring(tmp_path)
+    panes = [_declared_pane(package)]
+    model = StandInModel(lambda body: not_found() if body["model"] == ADDRESS else reply("From mode A"))
+    (outcome,) = _run(panes, "Hello", model)
+    assert outcome.reply.content == "From mode A"
+    assert outcome.notices == (
+        f"The fine-tuned model {ADDRESS} could not be loaded, so this pane goes on as a-test-package on "
+        "thinkingmachines/Inkling-2-Small, with the prompt and reinjection. "
+        "The model's provider refused the request (HTTP 404): Weights not found",
+    )
+    (replacement,) = panes
+    assert replacement.kind is Kind.PACKAGE
+    assert replacement.failed_to_load == package.offered_models[0]
+    assert [received.body["model"] for received in model.received] == [ADDRESS, "thinkingmachines/Inkling-2-Small"]
+    assert model.received[1].body["messages"] == [
+        {"role": "system", "content": package.wrapper},
+        {"role": "user", "content": "Hello"},
+    ]
+    # It does not go back to the declared model, or try another.
+    _run(panes, "Again", model)
+    assert model.received[-1].body["model"] == "thinkingmachines/Inkling-2-Small"
+
+
+def test_a_declared_model_that_fails_later_goes_on_in_mode_a_with_reinjection(tmp_path):
+    # A reminder is due after 1,000 tokens: 4,000 characters.
+    package = _declaring(tmp_path, every_tokens=1_000)
+    panes = [_declared_pane(package)]
+    model = StandInModel(in_order(reply("a" * 2_500), not_found(), reply("b" * 600), reply("c")))
+    _run(panes, "q" * 1_000, model)
+    assert panes[0].kind is Kind.DECLARED
+    _run(panes, "next", model)
+    replacement = panes[0]
+    assert replacement.kind is Kind.PACKAGE
+    # The conversation in mode C is counted as mode A counts it, so the next reminder is due.
+    assert replacement.counted == 1_000 + 2_500 + len("next") + 600
+    _run(panes, "x" * 500, model)
+    last = model.received[-1].body["messages"]
+    assert last[0] == {"role": "system", "content": package.wrapper}
+    assert last[-1] == {
+        "role": "user",
+        "content": [{"type": "text", "text": package.reminder}, {"type": "text", "text": "x" * 500}],
+    }
+
+
+def test_a_404_for_the_hosts_own_model_is_a_failure_and_not_a_fallback():
+    panes = _first_panes()[:2]
+    (outcome_a, outcome_b) = sorted(_run(panes, "Hello", StandInModel(lambda body: not_found())), key=lambda o: o.index)
+    for outcome in (outcome_a, outcome_b):
+        assert outcome.stopped == "The model's provider refused the request (HTTP 404): Weights not found"
+        assert outcome.notices == ()
+    assert [each.kind for each in panes] == [Kind.PLAIN, Kind.PACKAGE]
+
+
+def test_a_provider_refusal_as_too_long_is_shown_and_the_pane_stops():
+    panes = [pane.plain(QUICK)]
+    message = "This model's maximum context length is 65536 tokens. However, you requested 70000 tokens."
+    model = StandInModel(lambda body: refusal(400, message))
+    (outcome,) = _run(panes, "Hello", model)
+    assert outcome.stopped == f"The model's provider refused the request (HTTP 400): {message}"
+    _run(panes, "Hello again", model)
+    assert len(model.received) == 1
+
+
+def test_a_request_that_would_not_fit_is_not_sent_and_the_gate_is_not_asked():
+    settings = Settings(context_window=2_000, reply_limit=1_000, model_deadline=5, turn_deadline=5)
+    panes = [pane.plain(settings)]
+    model = StandInModel(lambda body: reply())
+    gate = _Gate()
+    (outcome,) = _run(panes, "q" * 4_001, model, settings, gate)
+    assert outcome.stopped == (
+        "The conversation has reached this pane's limit of 2,000 tokens, with room for a reply of 1,000."
+    )
+    assert (model.received, gate.asked, panes[0].last_request) == ([], [], None)
+
+
+def test_the_gate_is_asked_before_each_request_and_told_what_each_used():
+    panes = _first_panes()[:1]
+    model = StandInModel(in_order(reply(input=50, cached=10, output=5), refusal(500, "Down")))
+    gate = _Gate()
+    (outcome,) = _run(panes, "Hello", model, gate=gate)
+    assert outcome.usage == (Usage(50, 10, 5),)
+    assert gate.settled == [Usage(50, 10, 5)]
+    assert gate.asked == [len("Hello")]
+    # A request that fails reports no usage, and the gate is told so.
+    _run(panes, "Again", model, gate=gate)
+    assert gate.settled == [Usage(50, 10, 5), None]
+
+
+def test_the_gate_is_told_of_a_request_cut_off_by_a_deadline_and_of_a_model_that_failed_to_load(tmp_path):
+    settings = Settings(model_deadline=0.1, turn_deadline=5)
+    package = _declaring(tmp_path)
+    panes = [_declared_pane(package, settings)]
+    gate = _Gate()
+    (outcome,) = _run(panes, "Hello", StandInModel(in_order(not_found(), silent())), settings, gate)
+    assert outcome.stopped == "The model did not answer within 0.1 seconds."
+    assert len(gate.asked) == 2
+    assert gate.settled == [None, None]
+
+
+def test_a_request_the_gate_refuses_is_not_sent_and_the_pane_says_why():
+    panes = _first_panes()[:2]
+    model = StandInModel(lambda body: reply())
+    gate = _Gate(refuse="You have used today's allowance.")
+    outcomes = _run(panes, "Hello", model, gate=gate)
+    assert [outcome.stopped for outcome in outcomes] == ["You have used today's allowance."] * 2
+    assert model.received == []
+    assert gate.settled == []
+
+
+def test_a_reply_that_asks_for_a_tool_stops_a_pane_with_no_tools():
+    panes = _first_panes()[:1]
+    call = {"id": "call-1", "type": "function", "function": {"name": "look_up", "arguments": "{}"}}
+    (outcome,) = _run(panes, "Hello", StandInModel(lambda body: reply(None, tool_calls=[call], finish="tool_calls")))
+    assert outcome.stopped == "The model asked to call a tool, and this pane has no tools."
+    assert panes[0].messages == [{"role": "user", "content": "Hello"}]
+
+
+def test_a_reply_cut_at_the_limit_is_kept_and_said_to_be_cut():
+    panes = _first_panes()[:1]
+    (outcome,) = _run(panes, "Hello", StandInModel(lambda body: reply("Partly", finish="length")))
+    assert outcome.reply.content == "Partly"
+    assert outcome.notices == ("The reply reached this pane's limit of 8,192 tokens, and may be cut short.",)
+
+
+def test_a_replys_reasoning_is_in_no_later_request():
+    panes = _first_panes()[:2]
+    model = StandInModel(lambda body: reply("Visible", reasoning="HIDDEN-REASONING"))
+    _run(panes, "First", model)
+    _run(panes, "Second", model)
+    later = [received.body for received in model.received[2:]]
+    assert len(later) == 2
+    assert all("HIDDEN-REASONING" not in str(body) for body in later)
+    assert all({"role": "assistant", "content": "Visible"} in body["messages"] for body in later)
