@@ -36,8 +36,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 1
-build_complete: true
+iteration: 2
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_1
@@ -56,8 +56,25 @@ history:
         verdict: APPROVE
         file: >-
           /Users/mwk/Development/faithfamilytechnologynetwork/values.md/.builders/spir-2/codev/projects/2-reference-implementation-inkli/2-phase_1-iter1-claude.txt
+  - iteration: 1
+    plan_phase: phase_3
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /Users/mwk/Development/faithfamilytechnologynetwork/values.md/.builders/spir-2/codev/projects/2-reference-implementation-inkli/2-phase_3-iter1-gemini.txt
+        skipped: Gemini quota reached (resets in 23h10m48s, by the provider's message)
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /Users/mwk/Development/faithfamilytechnologynetwork/values.md/.builders/spir-2/codev/projects/2-reference-implementation-inkli/2-phase_3-iter1-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /Users/mwk/Development/faithfamilytechnologynetwork/values.md/.builders/spir-2/codev/projects/2-reference-implementation-inkli/2-phase_3-iter1-claude.txt
 started_at: '2026-11-21T03:08:34.425Z'
-updated_at: '2026-12-16T23:18:57.485Z'
+updated_at: '2026-12-16T23:30:07.413Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-16T22:28:54.967Z'
