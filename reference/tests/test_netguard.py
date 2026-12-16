@@ -100,6 +100,22 @@ def test_a_name_with_one_public_and_one_private_address_is_refused(answer):
     assert network.connected == []
 
 
+@pytest.mark.parametrize("answer", [[PUBLIC_V4], [PUBLIC_V6, PUBLIC_V4]])
+def test_a_public_address_of_this_machine_is_refused(answer):
+    network = Network({SERVER_NAME: [answer]}, own=(PUBLIC_V4,))
+    with pytest.raises(netguard.Refused, match=f"resolves to {PUBLIC_V4}, an address of this machine"):
+        _connect(network)
+    assert network.connected == []
+
+
+@pytest.mark.enable_socket
+def test_an_address_is_this_machines_when_a_socket_can_be_bound_to_it():
+    """A socket is bound to port 0 and closed; nothing is listened on or connected to."""
+    assert netguard.is_own("127.0.0.1") is True
+    assert netguard.is_own("203.0.113.77") is False
+    assert netguard.is_own("2001:db8::77") is False
+
+
 def test_a_lookup_that_answers_public_then_private_is_resolved_once_per_connection():
     """The address connected to is the address checked, so a second lookup that answers
     differently makes no difference to the first connection, and is itself refused."""

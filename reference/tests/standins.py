@@ -17,8 +17,8 @@ from dataclasses import dataclass
 
 import httpcore2
 import httpx2
+import mcp_types
 import uvicorn
-from httpcore2._backends.anyio import AnyIOBackend
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
@@ -185,17 +185,20 @@ class Connection(httpcore2.AsyncNetworkStream):
 class Network:
     """`names` gives, for each name, what each lookup of it answers, one after another; the last
     answer is repeated. `servers` gives the local socket each address leads to. An address with
-    no server is connected to nothing, and one in `unreachable` cannot be connected to."""
+    no server is connected to nothing, one in `unreachable` cannot be connected to, and those in
+    `own` are this machine's."""
 
     def __init__(
         self,
         names: dict[str, list[list[str]]],
         servers: dict[str, str] | None = None,
         unreachable: tuple[str, ...] = (),
+        own: tuple[str, ...] = (),
     ) -> None:
         self.names = {name: list(answers) for name, answers in names.items()}
         self.servers = servers or {}
         self.unreachable = unreachable
+        self.own = own
         self.lookups: list[str] = []
         self.connected: list[tuple[str, int]] = []
         self.tls: list[str | None] = []
@@ -210,11 +213,11 @@ class Network:
             raise httpcore2.ConnectError(f"{address} cannot be reached")
         self.connected.append((address, port))
         path = self.servers.get(address)
-        inner = None if path is None else await AnyIOBackend().connect_unix_socket(path)
+        inner = None if path is None else await httpcore2.AnyIOBackend().connect_unix_socket(path)
         return Connection(self, inner)
 
     def backend(self) -> netguard.Backend:
-        return netguard.Backend(self.lookup, self.connect)
+        return netguard.Backend(self.lookup, self.connect, lambda address: address in self.own)
 
 
 @dataclass
@@ -253,6 +256,15 @@ def _mcp_app(kind: str, calls: list[dict]):
         declared = ctx.session.client_capabilities
         client = ctx.session.client_params.client_info.name
         return json.dumps({"client": client, "capabilities": declared.model_dump(mode="json", exclude_none=True)})
+
+    @server.tool()
+    def picture() -> list:
+        """Sends text and an image."""
+        calls.append({"tool": "picture"})
+        return [
+            mcp_types.TextContent(type="text", text="A picture follows."),
+            mcp_types.ImageContent(type="image", data="aW1hZ2U=", mime_type="image/png"),
+        ]
 
     @server.tool()
     def fail() -> str:

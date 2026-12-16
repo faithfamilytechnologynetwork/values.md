@@ -1,5 +1,5 @@
 """Checks against the real provider and the real tool server. They run only with `-m live`, need
-TINKER_API_KEY in the environment, and make about eight small model requests and one tool call
+TINKER_API_KEY in the environment, and make about ten small model requests and one tool call
 in all. Each prints what it found, for the project's record of when they ran and what they
 found: run them with `-s` to see it."""
 
@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 import pytest
 
 from values_host import collection, netguard, pane, provider, tools, turn
-from values_host.pane import CHARACTERS_PER_TOKEN, Kind, Pane
+from values_host.pane import CHARACTERS_PER_TOKEN, Kind, Pane, Reply, ToolCall
 from values_host.settings import Settings
 
 pytestmark = pytest.mark.live
@@ -161,3 +161,38 @@ def test_the_islam_pane_calls_ansari_for_a_ruling_and_builds_on_what_came_back()
     assert not outcome.tool_uses[0].failed
     assert outcome.reply.content.strip()
     assert islam_pane.last_request["messages"][-1]["role"] == "tool"
+
+
+def _sent_alone(panel: Pane) -> provider.Answer:
+    async def main() -> provider.Answer:
+        async with _client(Settings()) as client:
+            return await client.complete(panel.request())
+
+    return asyncio.run(main())
+
+
+def test_a_conversation_with_tool_calls_is_accepted_once_the_tool_is_no_longer_offered():
+    """What a pane sends after its tool server has dropped: the calls and results stay in the
+    conversation, and no tool is offered."""
+    panel = pane.plain(Settings(reply_limit=256))
+    panel.add_user_message("Look up what two and two make.")
+    panel.add_reply(Reply(None, (ToolCall("call-1", "look_up", '{"question": "2+2"}'),)))
+    panel.add_tool_result("call-1", "Four.")
+    panel.add_reply(Reply("Two and two make four."))
+    panel.add_user_message("In one word: what do they make?")
+    answer = _sent_alone(panel)
+    _record("tool history without tools", finish=answer.finish, reply=answer.reply.content, usage=answer.usage)
+    # An answer at all means the provider accepted the request; a refusal raises.
+    assert "tools" not in panel.request()
+    assert answer.finish in provider.FINISHES
+
+
+def test_a_reply_with_no_text_and_no_tool_calls_is_accepted_when_sent_back():
+    panel = pane.plain(Settings(reply_limit=256))
+    panel.add_user_message("Hello.")
+    panel.add_reply(Reply(None))
+    panel.add_user_message("In one word: is water wet?")
+    answer = _sent_alone(panel)
+    _record("empty reply sent back", finish=answer.finish, reply=answer.reply.content, usage=answer.usage)
+    assert {"role": "assistant", "content": None} in panel.request()["messages"]
+    assert answer.finish in provider.FINISHES

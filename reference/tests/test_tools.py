@@ -9,6 +9,7 @@ import contextlib
 import json
 from pathlib import Path
 
+import mcp_types
 import pytest
 from conftest import COLLECTION, STEWARD, write_package
 from standins import (
@@ -32,7 +33,7 @@ from values_host.settings import Settings
 from values_host.turn import Outcome
 
 QUICK = Settings(model_deadline=5, turn_deadline=10, tool_connect_deadline=5, tool_call_deadline=5)
-STAND_IN_TOOLS = ["look_up", "wait", "capabilities", "fail"]
+STAND_IN_TOOLS = ["look_up", "wait", "capabilities", "picture", "fail"]
 
 
 def _package(directory: Path, servers: dict, name: str = "a-tool-package") -> collection.Package:
@@ -284,6 +285,13 @@ def test_a_server_whose_name_resolves_to_this_machine_or_a_private_network_is_no
     assert network.connected == []
 
 
+def test_a_server_whose_name_resolves_to_a_public_address_of_this_machine_is_not_connected(tmp_path):
+    network = Network({SERVER_NAME: [[PUBLIC_V4]]}, own=(PUBLIC_V4,))
+    reason = _not_connected(tmp_path, network)
+    assert reason == f"{SERVER_NAME} resolves to {PUBLIC_V4}, an address of this machine."
+    assert network.connected == []
+
+
 @pytest.mark.parametrize("kind", ["http", "sse"])
 @pytest.mark.parametrize("location", ["/mcp/", f"https://{SERVER_NAME}/elsewhere", "https://other.example/mcp"])
 def test_a_server_that_redirects_is_not_connected(tmp_path, kind, location):
@@ -417,3 +425,56 @@ def test_a_server_whose_connection_drops_is_shown_as_not_connected_and_its_tools
     assert not status.connected
     assert status.reason == "the connection dropped: it could not be reached (ConnectError)."
     assert definitions == []
+
+
+def _result(*content, structured=None) -> mcp_types.CallToolResult:
+    return mcp_types.CallToolResult(content=list(content), structured_content=structured)
+
+
+def test_every_block_that_is_text_goes_back_to_the_model_and_the_rest_is_named():
+    text = mcp_types.TextContent(type="text", text="A verse.")
+    image = mcp_types.ImageContent(type="image", data="aW1hZ2U=", mime_type="image/png")
+    audio = mcp_types.AudioContent(type="audio", data="YXVkaW8=", mime_type="audio/wav")
+    link = mcp_types.ResourceLink(type="resource_link", name="tafsir", uri="https://example.org/tafsir/4-101")
+    as_text = mcp_types.EmbeddedResource(
+        type="resource", resource=mcp_types.TextResourceContents(uri="https://example.org/a", text="Embedded text.")
+    )
+    as_data = mcp_types.EmbeddedResource(
+        type="resource",
+        resource=mcp_types.BlobResourceContents(uri="https://example.org/b", blob="ZGF0YQ==", mime_type="application/pdf"),
+    )
+    assert tools.result_text(_result(text, image, audio, link, as_text, as_data)) == "\n".join(
+        [
+            "A verse.",
+            "[The tool sent an image (image/png), which this host cannot pass on as text.]",
+            "[The tool sent audio (audio/wav), which this host cannot pass on as text.]",
+            "[A link to the resource tafsir, which this host does not open: https://example.org/tafsir/4-101]",
+            "Embedded text.",
+            "[The tool sent a resource of binary data (application/pdf), which this host cannot pass on as text.]",
+        ]
+    )
+
+
+def test_structured_content_goes_back_as_json_only_when_no_block_is_text():
+    text = mcp_types.TextContent(type="text", text='{"verse": "4:101"}')
+    image = mcp_types.ImageContent(type="image", data="aW1hZ2U=", mime_type="image/png")
+    assert tools.result_text(_result(structured={"verse": "4:101", "note": "é"})) == '{"verse": "4:101", "note": "é"}'
+    assert tools.result_text(_result(image, structured={"verse": "4:101"})) == "\n".join(
+        ["[The tool sent an image (image/png), which this host cannot pass on as text.]", '{"verse": "4:101"}']
+    )
+    assert tools.result_text(_result(text, structured={"verse": "4:101"})) == '{"verse": "4:101"}'
+
+
+def test_a_result_with_an_image_from_a_server_is_named_in_what_goes_back(tmp_path):
+    async def main():
+        async with tool_server("http") as server:
+            package = _package(tmp_path, {"stand-in": {"url": server.url}})
+            toolbox = await tools.connect(package, QUICK, _network(server).backend())
+            try:
+                return await toolbox.call(ToolCall("call-1", "picture", "{}"))
+            finally:
+                await toolbox.aclose()
+
+    use = asyncio.run(main())
+    assert not use.failed
+    assert use.result == "A picture follows.\n[The tool sent an image (image/png), which this host cannot pass on as text.]"

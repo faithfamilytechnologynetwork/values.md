@@ -254,8 +254,8 @@ name = "httpcore2"
 version = "2.18.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "python_full_version < '3.12' or sys_platform != 'emscripten'" },
-    { name = "truststore", marker = "python_full_version < '3.12' or sys_platform != 'emscripten'" },
+    { name = "h11" },
+    { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5b/0a/1876043c01e3b70e99f7191e7ee27d7814ce78c53bbd45192fe49b4b1f1d/httpcore2-2.18.1.tar.gz", hash = "sha256:102fedc5041ea203b7776445c5a3a41566d8225b030a4bb33cd9c7486645cd5e", size = 72736, upload-time = "2026-12-07T12:51:55.224Z" }
 wheels = [
@@ -921,8 +921,8 @@ name = "uvicorn"
 version = "0.58.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "click", marker = "python_full_version < '3.12' or sys_platform != 'emscripten'" },
-    { name = "h11", marker = "python_full_version < '3.12' or sys_platform != 'emscripten'" },
+    { name = "click" },
+    { name = "h11" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2c/8f/89bff6f7703a2663a234374ee3ae9ec6b99815cb4cfbec2b9f78f781b749/uvicorn-0.58.0.tar.gz", hash = "sha256:fa388b2da85283ab6fe2d656cff2c5e067c510b10db907ef71b5903deca4c62f", size = 119380, upload-time = "2026-12-16T10:15:27.532Z" }
 wheels = [
@@ -951,8 +951,10 @@ name = "values-host"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "httpcore2" },
     { name = "httpx2" },
     { name = "mcp" },
+    { name = "mcp-types" },
     { name = "typer" },
     { name = "values-checker" },
 ]
@@ -961,12 +963,15 @@ dependencies = [
 dev = [
     { name = "pytest" },
     { name = "pytest-socket" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "httpcore2", specifier = ">=2.18.1" },
     { name = "httpx2", specifier = ">=2.18.1" },
     { name = "mcp", specifier = ">=2.3.0" },
+    { name = "mcp-types", specifier = ">=2.3.0" },
     { name = "typer", specifier = ">=0.12" },
     { name = "values-checker", editable = "../spec/checker" },
 ]
@@ -975,4 +980,5 @@ requires-dist = [
 dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-socket", specifier = ">=0.7" },
+    { name = "uvicorn", specifier = ">=0.58.0" },
 ]

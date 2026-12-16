@@ -467,3 +467,24 @@ Live checks, run once on 2026-12-16 at 23:16 UTC, with the project's key:
   1,606.
 - Seen in passing: Tinker accepted an assistant message with null content and tool calls sent
   back. Not verified live: one with null content and no tool calls.
+
+### Phase 3 review, iteration 1
+
+Gemini skipped (quota), Claude approved, Codex asked for two changes, both taken:
+- A public address of the service's own machine is now refused: an address a socket can be
+  bound to here is the machine's own, and the backend checks every address with it. On a
+  machine that lets a socket bind any address, it fails closed and nothing is connected.
+- More of a tool's result goes back to the model: a resource embedded as text, a link to a
+  resource by name and address, and structured content as JSON when no block is text. Images,
+  audio and binary data cannot go in a text tool result, and are named with their media type.
+
+From Claude's comments: `httpcore2`, `mcp-types` and (dev) `uvicorn` are declared at the locked
+versions, and the public `httpcore2.AnyIOBackend` replaces the private import.
+
+Two more live checks, 2026-12-16 23:28 UTC, the project's key, a few hundred tokens in all:
+- A conversation holding an assistant tool call and its result, sent with no tool offered (a
+  pane whose server has dropped), was accepted and answered.
+- An assistant message with no text and no tool calls, sent back, was accepted. This settles the
+  deferred point from the phase 2 review: it is sent as it is.
+
+506 offline tests pass. Five more deliberate breaks each failed and were put back.

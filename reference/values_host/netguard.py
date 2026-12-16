@@ -7,8 +7,9 @@ the public internet, and only the address a package declares.
   and IPv4 written inside IPv6.
 - The backend makes every connection the pool opens. It resolves the server's name once,
   checks every address the lookup returns, and connects only to one of the addresses it
-  checked, never to the name. If any address fails the check, nothing is connected. TLS is then
-  started with the name, so the certificate is checked against the name.
+  checked, never to the name. If any address is not public, or is one of this machine's own,
+  nothing is connected. TLS is then started with the name, so the certificate is checked
+  against the name.
 - The transport refuses a redirect. The MCP SDK follows a redirect within the server's origin by
   itself, so the transport turns every 3xx response into an error before the SDK sees it.
 
@@ -24,7 +25,6 @@ from collections.abc import Awaitable, Callable, Iterable
 import anyio
 import httpcore2
 import httpx2
-from httpcore2._backends.anyio import AnyIOBackend
 
 # The classes of address the check refuses, from IANA's registries of special-purpose addresses.
 # An IPv4 address is public unless it is in one of these.
@@ -80,7 +80,22 @@ def is_public(address: str) -> bool:
     return ip in _GLOBAL_UNICAST_V6 and not any(ip in network for network in _REFUSED_V6)
 
 
+def is_own(address: str) -> bool:
+    """Whether a public address belongs to this machine: one a socket can be bound to here. A
+    socket bound to port 0 is given a free port, is never listened on, and is closed at once. On
+    a machine set to let a socket bind any address, every address is its own, and no tool server
+    is connected."""
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            probe.bind((address, 0))
+    except OSError:
+        return False
+    return True
+
+
 Lookup = Callable[[str, int], Awaitable[list[str]]]
+Own = Callable[[str], bool]
 Connect = Callable[
     [str, int, float | None, str | None, Iterable | None],
     Awaitable[httpcore2.AsyncNetworkStream],
@@ -101,18 +116,20 @@ async def tcp_connect(
     socket_options: Iterable | None,
 ) -> httpcore2.AsyncNetworkStream:
     """A TCP connection to an address, never to a name."""
-    return await AnyIOBackend().connect_tcp(
+    return await httpcore2.AnyIOBackend().connect_tcp(
         address, port, timeout=timeout, local_address=local_address, socket_options=socket_options
     )
 
 
 class Backend(httpcore2.AsyncNetworkBackend):
-    """The pool's network backend. The lookup and the connection are given, so that a test can
-    choose what a name resolves to and what a connection reaches."""
+    """The pool's network backend. The lookup, the connection and the test of an address for
+    this machine's own are given, so that a test can choose what a name resolves to, what a
+    connection reaches and which addresses are the machine's."""
 
-    def __init__(self, lookup: Lookup = system_lookup, connect: Connect = tcp_connect) -> None:
+    def __init__(self, lookup: Lookup = system_lookup, connect: Connect = tcp_connect, own: Own = is_own) -> None:
         self._lookup = lookup
         self._connect = connect
+        self._own = own
 
     async def connect_tcp(
         self,
@@ -128,6 +145,8 @@ class Backend(httpcore2.AsyncNetworkBackend):
         for address in addresses:
             if not is_public(address):
                 raise Refused(f"{host} resolves to {address}, which is not on the public internet.")
+            if self._own(address):
+                raise Refused(f"{host} resolves to {address}, an address of this machine.")
         # Each address in turn, until one connects. Only the addresses checked above are tried.
         for address in addresses[:-1]:
             try:

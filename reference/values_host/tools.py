@@ -160,7 +160,7 @@ class _Connection:
         except Exception as error:
             # Whatever the SDK raises for this call, the call has failed, and the model is told.
             return _failed(call, self, f"{_describe(error)}.")
-        text = _text(result)
+        text = result_text(result)
         if result.is_error:
             return ToolUse(call, f"The tool reported an error: {text}", failed=True, server=self.server.name)
         return ToolUse(call, text, server=self.server.name)
@@ -224,15 +224,36 @@ def _definition(tool: mcp_types.Tool) -> dict:
     return {"type": "function", "function": function}
 
 
-def _text(result: mcp_types.CallToolResult) -> str:
-    """The text of a tool's result. A block that is not text is named and not passed on."""
+def result_text(result: mcp_types.CallToolResult) -> str:
+    """The text that goes back to the model as a call's result, one line or more for each block.
+
+    The chat endpoint takes only text as a tool result. So a text block, a resource embedded as
+    text, and a link to a resource, by its name and address, are passed on. An image, audio and
+    a resource embedded as binary data cannot be sent as text: each is named, with its media
+    type, and not passed on. Structured content is passed on as JSON when no block is text, since
+    a server is asked to repeat it in a text block for a client that reads only text."""
     parts = []
     for block in result.content:
         if isinstance(block, mcp_types.TextContent):
             parts.append(block.text)
+        elif isinstance(block, mcp_types.EmbeddedResource) and isinstance(block.resource, mcp_types.TextResourceContents):
+            parts.append(block.resource.text)
+        elif isinstance(block, mcp_types.ResourceLink):
+            parts.append(f"[A link to the resource {block.name}, which this host does not open: {block.uri}]")
         else:
-            parts.append(f"[The tool sent a block of type {block.type}, which this host does not pass on.]")
+            parts.append(f"[The tool sent {_kind(block)}, which this host cannot pass on as text.]")
+    texts = any(isinstance(block, mcp_types.TextContent) for block in result.content)
+    if result.structured_content is not None and not texts:
+        parts.append(json.dumps(result.structured_content, ensure_ascii=False))
     return "\n".join(parts)
+
+
+def _kind(block: mcp_types.ImageContent | mcp_types.AudioContent | mcp_types.EmbeddedResource) -> str:
+    if isinstance(block, mcp_types.ImageContent):
+        return f"an image ({block.mime_type})"
+    if isinstance(block, mcp_types.AudioContent):
+        return f"audio ({block.mime_type})"
+    return f"a resource of binary data ({block.resource.mime_type or 'of no stated type'})"
 
 
 def _failed(call: ToolCall, connection: _Connection, why: str) -> ToolUse:
