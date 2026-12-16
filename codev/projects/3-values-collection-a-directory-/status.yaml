@@ -11,14 +11,14 @@ plan_phases:
     status: complete
   - id: phase_3
     title: Search, filters and hostile text
-    status: in_progress
+    status: complete
   - id: phase_4
     title: The marketplace file and publishing
-    status: pending
+    status: in_progress
   - id: phase_5
     title: Policy, contributing guide and pull request template
     status: pending
-current_plan_phase: phase_3
+current_plan_phase: phase_4
 gates:
   spec-approval:
     status: approved
@@ -34,10 +34,10 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 started_at: '2026-11-21T05:17:11.578Z'
-updated_at: '2026-12-16T23:13:19.472Z'
+updated_at: '2026-12-16T23:19:48.019Z'
 context_refreshes:
   - boundary: enter:implement
     offered_at: '2026-12-16T22:04:26.515Z'
@@ -48,3 +48,5 @@ context_refreshes:
   - boundary: plan-phase:phase_3
     offered_at: '2026-12-16T22:48:58.391Z'
     acknowledged_at: '2026-12-16T22:50:24.592Z'
+  - boundary: plan-phase:phase_4
+    offered_at: '2026-12-16T23:19:47.927Z'
