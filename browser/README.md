@@ -175,7 +175,9 @@ change on `main`.
 ## Publishing
 
 [`.github/workflows/publish.yml`](../.github/workflows/publish.yml) runs after each push to
-`main` that changes `values/`, this directory or the workflow itself, and can be run by hand.
+`main` that changes `values/`, this directory, the standard in `spec/` or the workflow itself,
+and can be run by hand. The standard is there because its checker reads every package and
+makes the marketplace entries.
 It needs GitHub Pages turned on for the repository, with GitHub Actions as its source. Its
 `build` job:
 

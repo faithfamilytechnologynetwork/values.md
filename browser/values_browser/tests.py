@@ -1806,7 +1806,7 @@ def marketplace_all_or_nothing() -> list[str]:
     return found
 
 
-PUBLISH_PATHS = ["values/**", "browser/**", ".github/workflows/publish.yml"]
+PUBLISH_PATHS = ["values/**", "browser/**", "spec/**", ".github/workflows/publish.yml"]
 PUBLISH_GRANTS = {"build": {"contents": "write"}, "deploy": {"pages": "write", "id-token": "write"}}
 PUBLISH_GUARD = '[ "$GITHUB_REF" != "refs/heads/main" ]'
 PUBLISH_STEPS = (
@@ -1886,6 +1886,7 @@ def publish_permissions() -> list[str]:
         "a third job": lambda broken: broken["jobs"].__setitem__("extra", {"runs-on": "ubuntu-latest", "steps": []}),
         "a pull_request trigger": lambda broken: broken["on"].__setitem__("pull_request", None),
         "push to any branch": lambda broken: broken["on"].__setitem__("push", None),
+        "spec/ left out of the paths": lambda broken: broken["on"]["push"].__setitem__("paths", [path for path in PUBLISH_PATHS if path != "spec/**"]),
         "cancel-in-progress": lambda broken: broken["concurrency"].__setitem__("cancel-in-progress", True),
         "the commit before the build": lambda broken: steps(broken).insert(0, steps(broken).pop(_step_index(steps(broken), "git push origin HEAD:main"))),
         "the upload before the marketplace file": lambda broken: steps(broken).insert(3, steps(broken).pop(_step_index(steps(broken), "actions/upload-pages-artifact@"))),

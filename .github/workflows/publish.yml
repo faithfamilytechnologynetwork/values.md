@@ -9,9 +9,13 @@ name: publish
 on:
   push:
     branches: [main]
+    # spec/ is here because the checker in it reads every package, by the standard's schemas
+    # and prompt files, and makes the marketplace entries. A run that changes nothing commits
+    # nothing.
     paths:
       - "values/**"
       - "browser/**"
+      - "spec/**"
       - ".github/workflows/publish.yml"
   workflow_dispatch:
 
