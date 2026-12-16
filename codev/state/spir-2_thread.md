@@ -287,3 +287,41 @@ declared server's address for the operator; plain text, not markdown. The 20-tur
 cut. Responses are in `codev/projects/2-reference-implementation-inkli/2-specify-r3-rebuttals.md`.
 The `consult` command writes each review over the first round's file of the same name, so the
 first-round files were saved before this round and put back afterwards.
+
+## 2026-12-16 — spec approved; the plan
+
+The architect relayed the owner's approval of the spec in this form ("cut", 2026-12-16 21:23
+UTC). Issue #6 holds what was cut, and the spec now names it. `porch approve 2
+spec-approval --a-human-explicitly-approved-this` ran on that relayed decision, and porch
+moved to the plan.
+
+Before planning, the two Railway facts were looked up in Railway's own documentation: it
+deploys when a commit is pushed to the connected branch, and a response may stay open until
+5 minutes pass with no data, so a 240-second turn fits. Also from those pages: the visitor's
+address comes in `X-Real-IP`, and config-as-code files are deprecated and closed to new
+services, so the operator's guide lists the settings instead. Whether a volume keeps its data
+across a redeploy is not stated, and the verify phase observes it. The MCP SDK, version
+2.3.0, takes an HTTP client of the caller's own for both server types, so the address check
+can sit on the connection itself.
+
+The plan has five phases: panes (no network), turns (the model, the tools, the deadlines, and
+the live checks), spending and limits, the page, and deployment with the docs and CI. The
+public deployment comes after the merge, in the verify phase, on the owner's say-so, because
+Railway deploys from `main`.
+
+The plan reviews run one at a time, each when the machine's 5-minute load is under 30, though
+porch asks for them in parallel.
+
+Housekeeping for the pull request: `.gitignore` on `main` now keeps consultation records and
+thread files off the branch. This branch tracks its thread file and two rebuttal files from
+before that rule. All three come off the branch before it becomes a pull request.
+
+Plan review, one round: Codex asked for changes and Claude commented; Gemini's quota was used
+up, so it did not run. Every point was taken except two optional cuts. The main changes:
+- Tools are their own phase, with the address check made on the connection itself. The SDK
+  follows same-origin redirects by itself, so the host's transport refuses every redirect.
+- Restart and idle are told apart by a process token in the cookie.
+- The browser's security rules are tested automatically.
+- `HOST`, `PORT`, `REPOSITORY_URL` and `CLIENT_ADDRESS_HEADER` are settings.
+- The checker is installed editable.
+The answers are in the round's rebuttal file, which stays off the branch.
