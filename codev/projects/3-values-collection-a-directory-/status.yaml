@@ -10,9 +10,10 @@ gates:
     requested_at: '2026-11-21T05:32:53.704Z'
     approved_at: '2026-12-16T21:23:51.979Z'
   plan-approval:
-    status: pending
+    status: approved
     requested_at: '2026-12-16T21:47:05.003Z'
     reviewers: 3 of 3 reviewers ran
+    approved_at: '2026-12-16T22:04:24.190Z'
   pr:
     status: pending
   verify-approval:
@@ -21,4 +22,4 @@ iteration: 1
 build_complete: true
 history: []
 started_at: '2026-11-21T05:17:11.578Z'
-updated_at: '2026-12-16T21:47:05.246Z'
+updated_at: '2026-12-16T22:04:24.290Z'
