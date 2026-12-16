@@ -230,8 +230,8 @@ Exactly what parts 3, 4 and 5 of the standard say:
 - **Reasoning.** A reply's reasoning is neither shown nor sent back in a later request, so it
   adds nothing to a count or to the size of a request.
 - The pane shows the visitor's message as they typed it. The visitor can open a view of exactly
-  what the model was sent for that pane: the system prompt and every message, reminders
-  included, and nothing that was not sent.
+  what the model was sent for that pane: the system prompt, the definitions of tools, the
+  generation settings and every message, reminders included, and nothing that was not sent.
 
 ### 6. Declared models
 
@@ -258,8 +258,9 @@ running without the prompt (mode C).
 - **A model that fails to load.** The pane says which model failed, and goes on as that
   package on the host's own model, with the prompt and reinjection (mode A). It does not go on
   without the model and does not try another entry.
-- **The context window.** A pane's window is the entry's `context-window` for a declared model
-  and a setting for the host's own model, 65,536 by default. Before each request the host works
+- **The context window.** A pane's window is a setting, 65,536 tokens by default. For a declared
+  model it is the smaller of that setting and the entry's `context-window`, so no package can
+  make the service send a larger request. Before each request the host works
   out the size of everything it is about to send, at one token for every four characters: the
   system prompt, the definitions of tools, every message, and tool calls and results. If that
   size plus the limit on a reply is more than the window, the pane stops and says so. It does
@@ -281,7 +282,10 @@ running without the prompt (mode C).
   once, by deploying the service with that package in its collection. A visitor is asked
   nothing. Merging a package that declares a server into `values/` is therefore also the
   decision to let the service use that server. A person who runs the host themselves is its
-  operator and consents by starting it with that collection.
+  operator and consents by starting it with that collection. When the service starts, before it
+  serves anything, it writes to its log each package's declared servers with their addresses,
+  and its declared models. That, and the operator's guide, are how the operator sees what it
+  consents to.
 - A pane whose value system has a connected tool says, in one plain line, where a visitor's
   questions are sent: the server's name and address. For the Islam pane that is Ansari.
 - **Where the service will connect.** Only to the address a package declares, and only if that
@@ -291,8 +295,9 @@ running without the prompt (mode C).
   either reason is shown as not connected.
 - **Local servers.** The host starts none, as the standard allows. A package that declares
   one is still activated, and the pane shows that the server was not started.
-- A server that cannot be reached is shown in the pane as not connected. The conversation goes
-  on without its tools.
+- Connecting to a server and listing its tools has 30 seconds. A server that cannot be reached,
+  that has not answered by then, or whose connection drops, is shown in the pane as not
+  connected. The conversation goes on without its tools.
 - The pane shows each tool call and what came back.
 - A turn may make at most eight tool calls in one pane. When the model asks for several at
   once they are made in the order given, and each one counts. A turn that reaches the limit
@@ -335,8 +340,9 @@ On the page at all times, where a first-time visitor will see it:
   (part 10);
 - who runs the service, and a link to the repository.
 
-The page shows everything that comes from a package, a model or a tool as text. None of it is
-run or treated as markup by the browser.
+The page shows everything that comes from a package, a model or a tool as plain text, with its
+line breaks kept. None of it is rendered as markdown, or run or treated as markup by the
+browser.
 
 ### 9. What this project finds out
 
@@ -373,8 +379,8 @@ cache:
 
 | What a visitor does | Roughly what it sends | Roughly what it costs |
 |---|---|---|
-| One question in the four panes a visitor sees first | 4 × (2,000 to 6,000 tokens in, about 1,000 out) | about 1 cent |
-| One question in five panes, late in a conversation that has nearly filled the window | 5 × (about 57,000 tokens in, about 1,000 out) | about 9 cents |
+| One question in the four panes a visitor sees first | 4 × (2,000 to 6,000 tokens in, 1,000 to 3,000 out with the reasoning) | about 1 to 2 cents |
+| One question in five panes, late in a conversation that has nearly filled the window | 5 × (about 57,000 tokens in, 1,000 to 3,000 out) | about 9 to 10 cents |
 
 A question that leads a pane to call a tool sends that pane's conversation once more for each
 call, so it costs that pane up to twice as much for one call and more for several. Much of
@@ -382,11 +388,16 @@ what is sent in a long conversation is the same from one request to the next, an
 charges a tenth of the price for input it has cached, so the real figures should be lower.
 Finding 5 reports what they turned out to be.
 
-**Limits on spending.** The service works out what each request cost from the token counts the
-provider reports and the provider's prices, which are settings. It keeps two running totals for
-the day. A day, here and for the cap on calls to a tool server, is a calendar day in UTC. It
-checks both before it starts a turn, and again before each further model request inside a turn,
-such as the one that follows a tool call:
+**Limits on spending.** The service keeps running totals for the day: one for each visitor and
+one for the service. A day, here and for the cap on calls to a tool server, is a calendar
+day in UTC. Before each model request, including the one that follows a tool call, the service
+adds to both totals the most that request could cost: its size by the host's count at the input
+price, and the limit on a reply at the output price. If that would take either total past its
+limit, the request is not sent. When the provider reports what the request used, the amount
+added is replaced by what it cost. If the provider reports nothing, because the request failed
+or timed out, the amount added stays. The cached input the provider reports is part of the
+input it reports, so it is charged at the cached price and the rest of the input at the input
+price. The prices are settings.
 
 | Limit | Default | When it is reached |
 |---|---|---|
@@ -396,13 +407,12 @@ such as the one that follows a tool call:
 - Both are settings. The defaults put the most the model can cost at about $150 a month if
   the daily limit were reached every day.
 - At prices before any saving from the cache, a visitor's default allowance covers about
-  fifty questions in the four panes a visitor sees first. The service's covers ten visitors a
+  thirty questions in the four panes a visitor sees first. The service's covers ten visitors a
   day who each use all of theirs. These are first figures. They are set again once finding 5
   says what the service really costs.
-- A request already sent to the model is allowed to finish. The largest request the service
-  will send costs about 3 cents. A visitor's total can therefore pass its limit by the five
-  requests of one turn, about 13 cents, and the service's by the sixteen it allows at once,
-  about 40 cents.
+- Because the most a request could cost is counted before it is sent, neither total passes its
+  limit. The largest request the service will send could cost about 3 cents, so near a limit a
+  question can be refused that would in fact have cost less.
 - The totals are kept across a restart, so that deploying the service does not hand everyone
   a fresh allowance. What is kept is one number for the service and one against each
   visitor's address in its stored form (see "What is logged").
@@ -416,12 +426,15 @@ such as the one that follows a tool call:
 whatever it costs:
 
 - A message is at most 4,000 characters.
-- One visitor has one turn in progress at a time, and at most 20 turns in any 10 minutes.
-- The service holds at most 100 conversations at once, and at most 4 for one visitor. A
+- One visitor has one turn in progress at a time.
+- The service holds at most 50 conversations at once, and at most 4 for one visitor. A
   conversation here is one window with its panes. Beyond either number a visitor is told the
-  service is full and asked to try again in a few minutes.
-- The service has at most 16 model requests in progress at once. Beyond that, a visitor is
-  told the service is busy and asked to try again shortly.
+  service is full and asked to try again in a few minutes. At its fullest, 50 conversations of
+  five panes, each at its 65,536-token window, are about 65 MB of text, which leaves room in
+  the instance's 1 GB of memory for the program itself.
+- The service has at most 16 model requests in progress at once. A turn holds one place for
+  each of its panes from its start to its end, and starts only if there is a place for every
+  pane. Otherwise the visitor is told the service is busy and asked to try again shortly.
 - The service makes at most 500 calls a day to any one declared tool server, so that it
   cannot be used to flood somebody else's server. When that is reached, the tool is shown as
   not available for the rest of the day and conversations go on without it.
@@ -437,10 +450,13 @@ says so, and no turn can be started.
 counts, the cost, how long it took and whether it failed and how. To apply the limits, the
 service keeps a visitor's network address only as a keyed digest. The key is a secret the
 service makes anew each day and destroys at the day's end, so the digest cannot be turned back
-into the address and does not link one day to the next. Nothing a visitor typed, nothing a
-model or tool answered, and no network address in plain form is logged by the service. The
-hosting platform keeps its own request logs, which the service does not control, and the page's
-privacy note says so.
+into the address and does not link one day to the next. The day's key is kept with the day's
+totals, so a restart keeps both. At midnight UTC both are replaced. While the day lasts,
+someone who could read that stored data could recover an address by trying every address. What
+the digest gives is that no address is in the logs and no day is linked to another. Nothing a
+visitor typed, nothing a model or tool answered, and no network address in plain form is logged
+by the service. The hosting platform keeps its own request logs, which the service does not
+control, and the page's privacy note says so.
 
 **What is not stored.** No conversation. What a visitor types, and what the models and tools
 answer, is held in the service's memory for the length of the visit and nowhere else. It is
@@ -472,9 +488,9 @@ between the service and misuse. The owner decided this on 2026-12-16.
 
 ### 11. Where it runs, and what running it involves
 
-- **One instance on Railway.** The service runs as a single small instance that stays up, on
-  Railway, as the owner decided on 2026-12-16. Conversations live in its memory, so there is
-  exactly one of it. It is restarted by each deployment.
+- **One instance on Railway.** The service runs as a single small instance with 1 GB of memory
+  that stays up, on Railway, as the owner decided on 2026-12-16. Conversations live in its
+  memory, so there is exactly one of it. It is restarted by each deployment.
 - **What it asks of the platform.** That it builds and runs a container from the repository
   when `main` changes, keeps one instance up, holds one secret, keeps a small amount of data
   across restarts for the day's totals, lets a response stay open for five minutes, which is
@@ -559,12 +575,15 @@ Limits
       turn of theirs in progress makes no further model request. The visitor is told so and
       when the allowance starts again. The same holds for every visitor when the service's
       limit for the day is reached.
-- [ ] Spending is worked out from the token counts the provider reports and the prices held
-      as settings, with cached input at its own price. Both daily totals survive a restart.
+- [ ] Before each model request the most it could cost is added to both totals, and a request
+      that would take either past its limit is not sent. When the provider reports usage, the
+      amount is replaced by the reported cost, with cached input at its own price and not
+      charged twice. When it reports nothing, the amount stays. Both daily totals survive a
+      restart.
 - [ ] A message over 4,000 characters is refused. A visitor's second turn while one is in
-      progress is refused, and so is a 21st turn within 10 minutes. A 17th model request at
+      progress is refused. A 17th model request at
       once is answered with a message that the service is busy.
-- [ ] A 101st conversation at once, or one visitor's fifth, is refused with a message that
+- [ ] A 51st conversation at once, or one visitor's fifth, is refused with a message that
       the service is full.
 - [ ] With many turns started at the same moment, the totals afterwards are the sum of what
       was spent.
@@ -650,7 +669,7 @@ Tools
 - [ ] Host test 37: consent is the operator's, given by deploying the service with the package
       in its collection. The service connects to no server but those such packages declare. A
       pane with a connected tool says where a visitor's questions are sent, with the address. A
-      visitor is asked nothing.
+      visitor is asked nothing. At start-up the log lists each declared server and its address.
 - [ ] A package that declares a local server is activated with that server not started, and
       the pane says so.
 - [ ] Host test 35: a package with `skills/` and `references/` is activated with both
@@ -953,7 +972,9 @@ None. The standard's files are on this branch since the merge of 2026-12-16.
 
 **Important** (affects design)
 
-None. The owner settled the hosting questions on 2026-12-16 (see Constraints).
+None for the owner, who settled the hosting questions on 2026-12-16 (see Constraints). Two
+facts about Railway are to be confirmed at the start of the plan: that it deploys when `main`
+changes, and that it keeps a response open for 240 seconds (see Assumptions).
 
 **Nice-to-know** (optimization)
 
@@ -998,6 +1019,7 @@ The host
     before a tool is called.
 13. **Local server.** Not started, and shown as such.
 14. **Server unreachable.** Shown as not connected, and the conversation continues. The same
+    for a server that does not answer within 30 seconds of being connected to. The same
     for a server that redirects to another address, and for one whose address is the
     service's own machine or a private network.
 15. **Tool round trip.** The model's call reaches the stand-in server, the result returns as a
@@ -1027,16 +1049,20 @@ The service
 23. **The service's limit.** The total for all visitors reaches the limit. Every visitor's next
     turn is refused with the message.
 24. **Cost.** For given reported counts of input, cached input and output, the cost recorded is
-    what the prices give.
-25. **Totals survive.** After a restart both totals are what they were.
+    what the prices give, with the cached part of the input charged once, at its own price. A
+    request that fails with no usage reported leaves its reserved amount in both totals. A
+    request whose reservation would pass a limit is not sent.
+25. **Totals survive.** After a restart both totals are what they were, and a visitor's
+    address has the same stored form as before the restart.
 26. **A new day.** At midnight UTC both totals start again, the stored form of the same
     address is different, and a visitor refused yesterday can start a turn.
-27. **Limits on use.** An over-long message, a second turn at once, a 21st turn in 10 minutes,
-    a 17th model request at once and a 501st tool call in a day are each refused with their
-    own message. A 101st conversation, and one visitor's fifth, is refused with the message
-    that the service is full.
+27. **Limits on use.** An over-long message, a second turn at once, a turn that would take a
+    17th model request and a 501st tool call in a day are each refused with their own message.
+    A 51st conversation, and one visitor's fifth, is refused with the message that the service
+    is full.
 28. **At once.** Many turns are started at the same moment. No more than 16 model requests are
-    in progress at any time, and the totals afterwards are the sum of what was spent.
+    in progress at any time. A turn that cannot have a place for every pane is refused as busy,
+    and no pane of it starts. The totals afterwards are the sum of what was spent.
 29. **Off switch.** With live chat off, no turn starts and the page says so.
 30. **Nothing stored.** After a conversation with distinctive text in the question, the reply
     and a tool result, that text is in no file or log the service wrote.
@@ -1081,7 +1107,7 @@ Non-functional:
 
 | Risk | Probability | Impact | Mitigation |
 |---|---|---|---|
-| The service is driven hard by a program or a crowd and runs up a bill. | Medium | High | Two daily limits in money, checked before every model request, limits on use, and an off switch. The most the model can cost at the defaults is about $150 a month. The account is paid for in advance with fixed credit, so there is a ceiling even if the service's own limit fails. |
+| The service is driven hard by a program or a crowd and runs up a bill. | Medium | High | Two daily limits in money, with the most a request could cost counted before it is sent, limits on use, and an off switch. The most the model can cost at the defaults is about $150 a month. The account is paid for in advance with fixed credit, so there is a ceiling even if the service's own limit fails. |
 | The limit on one visitor is got round by changing network address. | High | Low | The limit on all visitors does not depend on telling visitors apart, and it is the one that bounds the bill. |
 | The public address shows a model saying something offensive or wrong about a faith, under the project's name. | Medium | High | Notices on the page that this is an experiment, not advice and not endorsed. Example bodies are kept to high-consensus basics by the standard's own project. The off switch. The owner chose no filter on 2026-12-16. |
 | The service is used to send a flood of questions to Ansari. | Low | Medium | A daily cap on calls to any one tool server and the limits on use. The owner confirms the arrangement with the Ansari project before the address is announced. |

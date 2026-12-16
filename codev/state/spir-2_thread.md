@@ -275,3 +275,15 @@ follow-up. A new part 12 lists what moved. Review items 5 and 7 fell away with t
 
 Judgement calls, all toward the simplest: reasoning is neither shown nor sent back; each
 pane's reply appears when complete; a visitor saving their own record went with the records.
+
+One review round on the cut version, Codex and Claude, one at a time with the machine's load
+under 30. Codex asked for changes and Claude commented. The fixes are mostly about money:
+before each model request the most it could cost is now counted against both totals, and
+replaced by the real cost when the provider reports it, so a failed request is not free and
+no total can pass its limit. Also: the day's digest key survives a restart with the totals; a
+turn needs a place for every pane or it is refused as busy; at most 50 conversations on a
+1 GB instance; a 30-second deadline to connect to a tool server; the start-up log lists every
+declared server's address for the operator; plain text, not markdown. The 20-turns rule is
+cut. Responses are in `codev/projects/2-reference-implementation-inkli/2-specify-r3-rebuttals.md`.
+The `consult` command writes each review over the first round's file of the same name, so the
+first-round files were saved before this round and put back afterwards.
