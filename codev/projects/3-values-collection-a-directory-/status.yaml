@@ -8,17 +8,17 @@ plan_phases:
     status: complete
   - id: phase_2
     title: The site's pages
-    status: in_progress
+    status: complete
   - id: phase_3
     title: Search, filters and hostile text
-    status: pending
+    status: in_progress
   - id: phase_4
     title: The marketplace file and publishing
     status: pending
   - id: phase_5
     title: Policy, contributing guide and pull request template
     status: pending
-current_plan_phase: phase_2
+current_plan_phase: phase_3
 gates:
   spec-approval:
     status: approved
@@ -34,10 +34,10 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 started_at: '2026-11-21T05:17:11.578Z'
-updated_at: '2026-12-16T22:39:09.520Z'
+updated_at: '2026-12-16T22:48:58.481Z'
 context_refreshes:
   - boundary: enter:implement
     offered_at: '2026-12-16T22:04:26.515Z'
@@ -45,3 +45,5 @@ context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-16T22:19:35.891Z'
     acknowledged_at: '2026-12-16T22:21:01.096Z'
+  - boundary: plan-phase:phase_3
+    offered_at: '2026-12-16T22:48:58.391Z'
