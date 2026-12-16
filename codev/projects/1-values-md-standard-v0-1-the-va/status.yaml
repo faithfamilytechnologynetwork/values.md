@@ -1,7 +1,7 @@
 id: '1'
 title: values-md-standard-v0-1-the-va
 protocol: spir
-phase: verify
+phase: verified
 plan_phases:
   - id: phase_1
     title: 'File-level validity: schema, normative prompt texts, checker and file fixtures'
@@ -38,7 +38,7 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-11-20T19:27:27.204Z'
-updated_at: '2026-12-16T21:20:59.906Z'
+updated_at: '2026-12-16T21:22:26.396Z'
 pr_history:
   - phase: specify
     pr_number: 4
@@ -70,3 +70,5 @@ force_advanced:
   rebuttal_file: 1-phase_2-iter3-rebuttals.md
   at: '2026-11-21T02:51:33.747Z'
 pr_ready_for_human: false
+context:
+  verify_skip_reason: not requested
