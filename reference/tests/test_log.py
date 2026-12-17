@@ -25,7 +25,19 @@ from values_host.turn import Outcome
 ADDRESS = "192.0.2.1"
 QUICK = {"model_deadline": 5, "turn_deadline": 10, "tool_connect_deadline": 5, "tool_call_deadline": 5}
 FIELDS = {"event", "time", "visitor", "duration", "charged", "panes"}
-PANE_FIELDS = {"kind", "package", "fell_back", "outcome", "requests", "input", "cached_input", "output", "cost", "tool_calls"}
+PANE_FIELDS = {
+    "kind",
+    "package",
+    "fell_back",
+    "outcome",
+    "answered",
+    "input",
+    "counted_input",
+    "cached_input",
+    "output",
+    "cost",
+    "tool_calls",
+}
 
 
 @pytest.fixture
@@ -78,16 +90,18 @@ def test_a_turn_s_line_has_the_spec_s_fields_and_no_address_that_can_be_read_bac
         "package": None,
         "fell_back": False,
         "outcome": "reply",
-        "requests": 1,
+        "answered": 1,
         "input": 100,
+        "counted_input": len("Hello") / 4,
         "cached_input": 0,
         "output": 20,
         "tool_calls": 0,
     }
-    assert {key: islam_line[key] for key in ("kind", "package", "input", "cached_input", "output")} == {
+    assert {key: islam_line[key] for key in ("kind", "package", "input", "counted_input", "cached_input", "output")} == {
         "kind": "package",
         "package": "example-islam",
         "input": 2_000,
+        "counted_input": (len(islam.wrapper) + len("Hello")) / 4,
         "cached_input": 1_000,
         "output": 300,
     }

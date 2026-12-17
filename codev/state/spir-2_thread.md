@@ -580,3 +580,43 @@ limited or not counted; a spent server's tools still offered; the off switch, th
 the turn in progress, the spending check at admission and the places each removed; a 17th
 request allowed; idle only after more than 30 minutes; the inner turn not closed before
 release; each quietened library left out; the provider's words logged as the outcome.
+
+### The overrun past a limit, measured (2026-12-17 00:01 UTC)
+
+The architect agreed with the five decisions and with keeping the plan's reservation, with no
+margin (00:00 UTC). The finding goes into `reference/OPERATING.md` and the review, as a known
+limit. One live run with the project's key, four requests in a plain pane with a reply limit of
+one token, provider input against the host's count:
+- "Hi": host 0.5, provider 16, so about 15 tokens of chat template a request.
+- English, 1,355 characters: host 338.75, provider 326 (0.96: the host counts more).
+- Plain Arabic, 1,125 characters: host 281.25, provider 381 (1.35).
+- Vocalised Qur'anic Arabic, 1,515 characters: host 378.75, provider 906 (2.39, the worst seen).
+- Phase 2's English wrapper: host 450.75, provider 452.
+
+A total passes its limit only by the excess of the requests in flight when the last one that
+fitted was reserved: at most 5 for one visitor and 16 for the service. The largest request is
+57,344 tokens by the host's count, so at $0.30 a million input the excess is at most about
+$0.024 a request for vocalised Qur'anic text filling the window, and $0.006 for plain Arabic.
+At worst one visitor passes $0.50 by about $0.12 ($0.03 for plain Arabic), and the service
+passes $5.00 by about $0.38 ($0.10). Cached input costs a tenth. This assumes the provider takes
+more than 65,536 tokens in a request, which was not checked. Sent to the architect.
+
+### Phase 4 review, iteration 1
+
+Gemini skipped (quota). Claude commented without blocking. Codex asked for changes on two points:
+- Taken: what the limits keep in memory now knows a visitor by a digest with the process's own
+  key, made at start and never stored, so it holds across midnight. The ledger takes the address
+  and makes the day's stored form inside each transaction, so a request is charged to the day it
+  is made in. Tests for a turn and conversations from before midnight, and for a request after
+  it.
+- Not changed, by the architect's decision of 00:00 UTC: a corrected total can pass its limit.
+  The ledger's docstring says so, and a test pins it.
+
+From Claude's notes: each pane's log line has `counted_input`, the host's count of the answered
+requests' input, beside the provider's, so finding 5 can be read from the log; `requests` is now
+`answered`; `Limits` exposes `settings`, `ledger` and `log`. Three more for phase 5: the sweep's
+timer touches the ledger so the day's key goes at midnight; the address from
+`CLIENT_ADDRESS_HEADER` is checked before use; the ledger and limits stay on the event loop's
+thread.
+
+544 offline tests pass. 40 deliberate breaks each failed and were put back.

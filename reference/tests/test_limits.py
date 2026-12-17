@@ -29,7 +29,8 @@ from values_host.limits import (
     TurnInProgress,
     VisitorAllowance,
 )
-from values_host.pane import Pane
+from values_host.ledger import Totals
+from values_host.pane import Pane, ToolUse
 from values_host.provider import Usage
 from values_host.settings import Settings
 from values_host.turn import Outcome
@@ -168,13 +169,45 @@ def test_a_conversation_idle_for_30_minutes_is_gone(service):
     assert s.limits.get("never-kept") is None
 
 
+def test_a_turn_and_the_conversations_from_before_midnight_still_count_after_it(service):
+    now = clock(23, 59)
+    s = service(now)
+    for number in range(4):
+        s.limits.open(ADDRESS, number)
+    s.limits.admit(ADDRESS, "Hello", 1)
+    now.advance(minutes=2)
+    with pytest.raises(TurnInProgress):
+        s.limits.admit(ADDRESS, "Again", 1)
+    with pytest.raises(Full):
+        s.limits.open(ADDRESS, "a fifth")
+
+
+def test_a_request_made_after_midnight_is_charged_to_the_visitor_s_new_day(service):
+    now = clock(23, 59)
+    s = service(now, **QUICK)
+    panes = _first_panes(s.settings)[2:3]
+
+    def answer_after_midnight(call) -> ToolUse:
+        now.advance(minutes=2)
+        return ToolUse(call, "A result.")
+
+    panes[0].tools = standins.FixedTools(TOOLS, answer_after_midnight)
+    model = StandInModel(in_order(_asking_at_a_cost(input=100, output=20), reply(input=200, output=20)))
+    (outcome,) = asyncio.run(_turn(s, ADDRESS, panes, "Hello", model))
+    assert outcome.reply is not None
+    # The first request was charged to the day before, which is gone; the second to today.
+    second = ledger.cost(Usage(200, 0, 20), s.settings)
+    assert s.ledger.totals(ADDRESS) == Totals(second, second)
+    (line,) = s.lines
+    assert line["visitor"] == s.ledger.visitor(ADDRESS)
+
+
 def test_a_visitor_at_their_limit_cannot_start_a_turn_and_another_visitor_is_unaffected(service):
     s = service(clock(21, 48))
-    visitor = s.ledger.visitor(ADDRESS)
     # What is left is exactly the least a request reserves, so a turn may start.
-    s.ledger.reserve(visitor, Decimal("0.50") - ledger.least(s.settings))
+    s.ledger.reserve(ADDRESS, Decimal("0.50") - ledger.least(s.settings))
     s.limits.admit(ADDRESS, "Hello", 4).release()
-    s.ledger.reserve(visitor, Decimal("0.000001"))
+    s.ledger.reserve(ADDRESS, Decimal("0.000001"))
     with pytest.raises(VisitorAllowance) as refused:
         s.limits.admit(ADDRESS, "Hello", 4)
     assert str(refused.value) == VISITOR_AT_LIMIT
@@ -184,7 +217,7 @@ def test_a_visitor_at_their_limit_cannot_start_a_turn_and_another_visitor_is_una
 
 def test_at_the_service_s_limit_every_visitor_is_refused(service):
     s = service(clock(21, 48), service_daily_limit=Decimal("0.05"))
-    s.ledger.reserve(s.ledger.visitor("203.0.113.9"), Decimal("0.045"))
+    s.ledger.reserve("203.0.113.9", Decimal("0.045"))
     for anyone in (ADDRESS, OTHER, "203.0.113.9"):
         with pytest.raises(ServiceAllowance) as refused:
             s.limits.admit(anyone, "Hello", 1)
@@ -194,7 +227,7 @@ def test_at_the_service_s_limit_every_visitor_is_refused(service):
 def test_a_visitor_refused_one_day_can_start_a_turn_the_next(service):
     now = clock(23, 0)
     s = service(now, visitor_daily_limit=Decimal("0.01"))
-    s.ledger.reserve(s.ledger.visitor(ADDRESS), Decimal("0.005"))
+    s.ledger.reserve(ADDRESS, Decimal("0.005"))
     with pytest.raises(VisitorAllowance) as refused:
         s.limits.admit(ADDRESS, "Hello", 4)
     assert "It starts again at midnight UTC, in 1 hour. Everyone" in str(refused.value)
@@ -232,7 +265,7 @@ def test_when_the_first_request_of_a_turn_reaches_a_limit_the_request_after_its_
     assert outcome.cause == turn.SPENDING
     assert len(tools_offered.calls) == len(outcome.tool_uses) == 1
     assert len(model.received) == 1
-    assert s.ledger.totals(s.ledger.visitor(ADDRESS)).visitor == Decimal("0.01")
+    assert s.ledger.totals(ADDRESS).visitor == Decimal("0.01")
     # Their next turn is refused before it starts.
     with pytest.raises(refusal):
         s.limits.admit(ADDRESS, "Again", 1)
@@ -292,8 +325,8 @@ def test_many_turns_started_at_once_never_have_more_than_16_requests_in_progress
         )
 
     for address in addresses:
-        assert s.ledger.totals(s.ledger.visitor(address)).visitor == spent(f"Hello from {address}") > 0
-    assert s.ledger.totals(s.ledger.visitor(ADDRESS)).service == spent(None)
+        assert s.ledger.totals(address).visitor == spent(f"Hello from {address}") > 0
+    assert s.ledger.totals(ADDRESS).service == spent(None)
 
 
 def test_a_turn_its_reader_stops_reading_is_released_and_logged(service):
@@ -316,7 +349,7 @@ def test_a_turn_its_reader_stops_reading_is_released_and_logged(service):
     (line,) = s.lines
     assert [each["outcome"] for each in line["panes"]] == ["reply", "unfinished"]
     # The request cut off reported nothing, so its reservation stays and is charged.
-    assert Decimal(line["charged"]) == s.ledger.totals(s.ledger.visitor(ADDRESS)).visitor > ledger.least(s.settings)
+    assert Decimal(line["charged"]) == s.ledger.totals(ADDRESS).visitor > ledger.least(s.settings)
     s.limits.admit(ADDRESS, "Again", 2).release()
 
 

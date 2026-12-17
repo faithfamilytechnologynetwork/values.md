@@ -1,7 +1,10 @@
 """The limits on use, kept in memory for the one instance, and the admission of a turn.
 
-A visitor here is a network address, and is known only by its stored form for the day (see
-`ledger`). A conversation is the one its cookie names. The limits:
+A visitor here is a network address. What is kept in memory knows a visitor only by a digest
+of the address with the process's own key, made at start and never stored, so it holds across
+midnight UTC. A turn holds its visitor's address while it runs, and each of its requests is
+charged to the visitor's total for the day the request is made in (see `ledger`). A
+conversation is the one its cookie names. The limits:
 
 - a message is at most the set number of characters;
 - one visitor has one turn in progress at a time;
@@ -15,10 +18,7 @@ A visitor here is a network address, and is known only by its stored form for th
 A turn is also refused when the visitor's or the service's spending for the day has reached
 its limit: when what is left of the limit is less than the least any request reserves. Once a
 turn has started, each model request is reserved before it is sent, and one that would pass a
-limit stops its pane with the same message.
-
-At midnight UTC a visitor's stored form changes. Their conversations and a turn begun before it
-are counted under the old form until they end."""
+limit stops its pane with the same message."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from values_host import turn
-from values_host.ledger import SERVICE, Clock, Ledger, OverLimit, least, most, utc_now
+from values_host.ledger import SERVICE, Clock, Ledger, OverLimit, digest, least, most, utc_now
 from values_host.log import Log
 from values_host.pane import Pane
 from values_host.provider import Provider, Usage
@@ -92,11 +92,12 @@ class Limits:
     def __init__(
         self, settings: Settings, ledger: Ledger, log: Log, *, on_drop: Callable[[object], None], clock: Clock = utc_now
     ) -> None:
-        self._settings = settings
-        self._ledger = ledger
-        self._log = log
+        self.settings = settings
+        self.ledger = ledger
+        self.log = log
         self._on_drop = on_drop
         self._clock = clock
+        self._key = secrets.token_bytes(32)
         self._conversations: dict[str, _Conversation] = {}
         self._turns: set[str] = set()
         self._places = 0
@@ -114,9 +115,9 @@ class Limits:
         """Keeps `value` as a new conversation of the visitor at `address`, and returns the
         conversation's identifier, or raises Full."""
         self.sweep()
-        visitor = self._ledger.visitor(address)
+        visitor = self._visitor(address)
         theirs = sum(1 for conversation in self._conversations.values() if conversation.visitor == visitor)
-        if len(self._conversations) >= self._settings.conversations or theirs >= self._settings.conversations_per_visitor:
+        if len(self._conversations) >= self.settings.conversations or theirs >= self.settings.conversations_per_visitor:
             raise Full(FULL)
         identifier = secrets.token_urlsafe(32)
         self._conversations[identifier] = _Conversation(visitor, value, self._clock())
@@ -140,7 +141,7 @@ class Limits:
     def sweep(self) -> None:
         """Drops every conversation idle for the set number of minutes."""
         now = self._clock()
-        idle = timedelta(minutes=self._settings.idle_minutes)
+        idle = timedelta(minutes=self.settings.idle_minutes)
         for identifier, conversation in list(self._conversations.items()):
             if now - conversation.active >= idle:
                 del self._conversations[identifier]
@@ -149,23 +150,23 @@ class Limits:
     def admit(self, address: str, text: str, panes: int) -> Admission:
         """Admits a turn of `panes` panes with the message `text` from the visitor at `address`,
         or raises the Refusal that says why not."""
-        settings = self._settings
+        settings = self.settings
         if not settings.live_chat:
             raise LiveChatOff(OFF)
         if len(text) > settings.message_limit:
             raise TooLong(f"A message may be at most {settings.message_limit:,} characters. This one has {len(text):,}.")
-        visitor = self._ledger.visitor(address)
+        visitor = self._visitor(address)
         if visitor in self._turns:
             raise TurnInProgress(IN_PROGRESS)
         try:
-            self._ledger.check(visitor, least(settings))
+            self.ledger.check(address, least(settings))
         except OverLimit as over:
             raise self.allowance(over.which) from None
         if self._places + panes > settings.model_requests:
             raise Busy(BUSY)
         self._turns.add(visitor)
         self._places += panes
-        return Admission(self, visitor, panes)
+        return Admission(self, address, visitor, panes)
 
     def allowance(self, which: str) -> Refusal:
         """The refusal for a spending limit that has been reached, saying when it starts again."""
@@ -179,6 +180,10 @@ class Limits:
             "Everyone who shares your network address shares one allowance."
         )
 
+    def _visitor(self, address: str) -> str:
+        """The visitor as what is kept in memory knows them."""
+        return digest(self._key, address)
+
     def _release(self, visitor: str, places: int) -> None:
         self._turns.discard(visitor)
         self._places -= places
@@ -188,11 +193,12 @@ class Admission:
     """An admitted turn. It holds its visitor's turn and its places until it is released, which
     `run` does when the turn ends."""
 
-    def __init__(self, limits: Limits, visitor: str, places: int) -> None:
-        self.visitor = visitor
+    def __init__(self, limits: Limits, address: str, visitor: str, places: int) -> None:
         # What the turn's requests have added to the totals so far.
         self.charged = Decimal(0)
         self._limits = limits
+        self._address = address
+        self._visitor = visitor
         self._places = places
         self._released = False
 
@@ -201,12 +207,12 @@ class Admission:
         request could cost, or stops the pane with the message for the limit."""
         limits = self._limits
         try:
-            reservation = limits._ledger.reserve(self.visitor, most(pane, limits._settings))
+            reservation = limits.ledger.reserve(self._address, most(pane, limits.settings))
         except OverLimit as over:
             raise turn.Refused(str(limits.allowance(over.which))) from None
 
         def settle(usage: Usage | None) -> None:
-            self.charged += limits._ledger.settle(reservation, usage)
+            self.charged += limits.ledger.settle(reservation, usage)
 
         return settle
 
@@ -219,7 +225,7 @@ class Admission:
         started = datetime.now(UTC)
         began = time.monotonic()
         outcomes: dict[int, Outcome] = {}
-        running = turn.run(panes, text, provider=provider, settings=limits._settings, gate=self.gate)
+        running = turn.run(panes, text, provider=provider, settings=limits.settings, gate=self.gate)
         try:
             async with contextlib.aclosing(running):
                 async for outcome in running:
@@ -227,21 +233,21 @@ class Admission:
                     yield outcome
         finally:
             self.release()
-            limits._log.turn(
+            limits.log.turn(
                 started=started,
-                visitor=self.visitor,
+                visitor=limits.ledger.visitor(self._address),
                 duration=time.monotonic() - began,
                 charged=self.charged,
                 panes=panes,
                 outcomes=outcomes,
-                settings=limits._settings,
+                settings=limits.settings,
             )
 
     def release(self) -> None:
         """Gives back the visitor's turn and the places. A second release does nothing."""
         if not self._released:
             self._released = True
-            self._limits._release(self.visitor, self._places)
+            self._limits._release(self._visitor, self._places)
 
 
 def _until_midnight(now: datetime) -> str:

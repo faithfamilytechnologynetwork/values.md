@@ -3,9 +3,11 @@ each package.
 
 A turn's line has the time it began, the visitor's stored form, how long it took, what it was
 charged and, for each pane, its kind and package, how it ended, the token counts the provider
-reported, their cost and the number of tool calls. How a pane ended is a word, not the reason
-it showed, because a provider's refusal can repeat what was sent. A package's line has its
-declared servers, with their addresses, and its declared models.
+reported, the same requests' input by the host's count, their cost and the number of tool
+calls. The counts and the cost are those of the requests that were answered: what the turn was
+charged also keeps the reservation of each request that reported nothing. How a pane ended is
+a word, not the reason it showed, because a provider's refusal can repeat what was sent. A
+package's line has its declared servers, with their addresses, and its declared models.
 
 Nothing a visitor typed, nothing a model or a tool answered, and no network address is
 written here. The libraries that carry what a model or a tool sends log requests, messages and
@@ -22,7 +24,7 @@ from typing import TextIO
 
 from values_host.collection import DeclaredServer, Listing
 from values_host.ledger import cost
-from values_host.pane import Pane
+from values_host.pane import CHARACTERS_PER_TOKEN, Pane
 from values_host.settings import Settings
 from values_host.turn import Outcome
 
@@ -90,6 +92,7 @@ class Log:
 
 def _pane(pane: Pane, outcome: Outcome | None, settings: Settings) -> dict:
     usage = () if outcome is None else outcome.usage
+    counted = () if outcome is None else outcome.counted
     if outcome is None:
         ended = UNFINISHED
     elif outcome.reply is not None:
@@ -101,8 +104,9 @@ def _pane(pane: Pane, outcome: Outcome | None, settings: Settings) -> dict:
         "package": None if pane.package is None else pane.package.name,
         "fell_back": pane.failed_to_load is not None,
         "outcome": ended,
-        "requests": len(usage),
+        "answered": len(usage),
         "input": sum(used.input for used in usage),
+        "counted_input": sum(counted) / CHARACTERS_PER_TOKEN,
         "cached_input": sum(used.cached_input for used in usage),
         "output": sum(used.output for used in usage),
         "cost": _money(sum((cost(used, settings) for used in usage), Decimal(0))),

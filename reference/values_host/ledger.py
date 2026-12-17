@@ -10,7 +10,12 @@ Before each model request the most it could cost is reserved against both totals
 the host's count at the input price, and the limit on a reply at the output price. A
 reservation that would take either total past its limit is refused. When the provider reports
 what the request used, its cost replaces the reservation. When it reports nothing, the
-reservation stays.
+reservation stays. The host counts four characters to a token and the provider can count more,
+so a reported cost can be more than its reservation, and a total can then pass its limit by
+that much. No further request is reserved against it.
+
+A visitor is given to the ledger by their address, and each reservation is made against the
+stored form of the address for the day it is made in.
 
 One connection does all the reading and writing, under one lock, and each reservation,
 correction or count is one transaction, so a restart never leaves half of one."""
@@ -135,24 +140,25 @@ class Ledger:
     def visitor(self, address: str) -> str:
         """The stored form of a network address for today: a digest of the address with the
         day's key. One address has one stored form, however it is written."""
-        text = _address(address)
         with self._transaction() as (day, key):
-            return hmac.new(key, text.encode("ascii"), hashlib.sha256).hexdigest()
+            return digest(key, address)
 
-    def totals(self, visitor: str) -> Totals:
-        """Today's total for the visitor, by their stored form, and for the service."""
+    def totals(self, address: str) -> Totals:
+        """Today's total for the visitor at `address`, and for the service."""
         with self._transaction() as (day, key):
-            return Totals(self._visitor_total(day, visitor), self._service_total(day))
+            return Totals(self._visitor_total(day, digest(key, address)), self._service_total(day))
 
-    def check(self, visitor: str, amount: Decimal) -> None:
-        """Raises OverLimit if reserving `amount` would take either total past its limit. The
-        service's limit is checked first, because it holds for every visitor."""
+    def check(self, address: str, amount: Decimal) -> None:
+        """Raises OverLimit if reserving `amount` for the visitor at `address` would take either
+        total past its limit. The service's limit is checked first, because it holds for every
+        visitor."""
         with self._transaction() as (day, key):
-            self._check(day, visitor, amount)
+            self._check(day, digest(key, address), amount)
 
-    def reserve(self, visitor: str, amount: Decimal) -> Reservation:
+    def reserve(self, address: str, amount: Decimal) -> Reservation:
         """Adds `amount` to both totals, or raises OverLimit and adds nothing."""
         with self._transaction() as (day, key):
+            visitor = digest(key, address)
             self._check(day, visitor, amount)
             self._add(day, visitor, amount)
             return Reservation(day, visitor, amount)
@@ -247,9 +253,10 @@ class Ledger:
         return 0 if row is None else row[0]
 
 
-def _address(address: str) -> str:
-    """An address in one form: an IPv4 address reached over IPv6 is the IPv4 address."""
+def digest(key: bytes, address: str) -> str:
+    """A keyed digest of a network address, the same however the address is written: an IPv4
+    address reached over IPv6 is the IPv4 address."""
     parsed = ipaddress.ip_address(address)
     if isinstance(parsed, ipaddress.IPv6Address) and parsed.ipv4_mapped is not None:
         parsed = parsed.ipv4_mapped
-    return str(parsed)
+    return hmac.new(key, str(parsed).encode("ascii"), hashlib.sha256).hexdigest()

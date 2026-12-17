@@ -355,6 +355,9 @@ def test_the_gate_is_asked_before_the_request_that_follows_a_tool_call():
     assert len(gate.asked) == 2
     assert gate.settled == [Usage(100, 0, 20), Usage(200, 0, 20)]
     assert outcome.usage == (Usage(100, 0, 20), Usage(200, 0, 20))
+    # The host's count of each answered request is the size the gate was asked about.
+    assert outcome.counted == tuple(gate.asked)
+    assert outcome.counted[1] > outcome.counted[0]
 
 
 def test_a_refused_request_after_a_tool_call_stops_the_pane_and_keeps_the_call():

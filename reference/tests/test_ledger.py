@@ -66,25 +66,37 @@ def test_the_most_a_request_could_cost_is_its_size_at_the_input_price_and_the_re
 
 def test_a_reservation_is_added_to_both_totals_and_replaced_by_the_reported_cost(tmp_path, opened):
     book = opened(_settings(tmp_path), clock())
-    visitor = book.visitor(ADDRESS)
-    reservation = book.reserve(visitor, Decimal("0.01"))
-    assert book.totals(visitor) == Totals(Decimal("0.01"), Decimal("0.01"))
+    reservation = book.reserve(ADDRESS, Decimal("0.01"))
+    assert book.totals(ADDRESS) == Totals(Decimal("0.01"), Decimal("0.01"))
     assert book.settle(reservation, Usage(1_000, 0, 100)) == Decimal("0.0004")
-    assert book.totals(visitor) == Totals(Decimal("0.0004"), Decimal("0.0004"))
+    assert book.totals(ADDRESS) == Totals(Decimal("0.0004"), Decimal("0.0004"))
 
 
 def test_a_request_with_no_usage_reported_leaves_its_reservation_in_both_totals(tmp_path, opened):
     book = opened(_settings(tmp_path), clock())
-    visitor = book.visitor(ADDRESS)
-    reservation = book.reserve(visitor, Decimal("0.01"))
+    reservation = book.reserve(ADDRESS, Decimal("0.01"))
     assert book.settle(reservation, None) == Decimal("0.01")
-    assert book.totals(visitor) == Totals(Decimal("0.01"), Decimal("0.01"))
+    assert book.totals(ADDRESS) == Totals(Decimal("0.01"), Decimal("0.01"))
+
+
+def test_a_reported_cost_above_its_reservation_is_recorded_even_past_a_limit_and_nothing_more_is_reserved(
+    tmp_path, opened
+):
+    """The host counts four characters to a token and the provider can count more. What the
+    provider reports is what is charged, so a total can pass its limit by the difference."""
+    book = opened(_settings(tmp_path, visitor_daily_limit=Decimal("0.05")), clock())
+    reservation = book.reserve(ADDRESS, Decimal("0.04"))
+    # 200,000 tokens of input at $0.30 a million.
+    assert book.settle(reservation, Usage(200_000, 0, 0)) == Decimal("0.06")
+    assert book.totals(ADDRESS) == Totals(Decimal("0.06"), Decimal("0.06"))
+    with pytest.raises(OverLimit):
+        book.reserve(ADDRESS, Decimal("0.000001"))
 
 
 def test_a_reservation_that_would_pass_a_limit_is_refused_and_adds_nothing(tmp_path, opened):
     settings = _settings(tmp_path, visitor_daily_limit=Decimal("0.05"), service_daily_limit=Decimal("0.08"))
     book = opened(settings, clock())
-    visitor, other, third = book.visitor(ADDRESS), book.visitor(OTHER), book.visitor("203.0.113.3")
+    visitor, other, third = ADDRESS, OTHER, "203.0.113.3"
     # Reaching a limit exactly passes nothing.
     book.reserve(visitor, Decimal("0.05"))
     with pytest.raises(OverLimit) as refused:
@@ -102,11 +114,10 @@ def test_a_reservation_that_would_pass_a_limit_is_refused_and_adds_nothing(tmp_p
 
 def test_a_check_raises_as_a_reservation_would_and_adds_nothing(tmp_path, opened):
     book = opened(_settings(tmp_path, visitor_daily_limit=Decimal("0.05")), clock())
-    visitor = book.visitor(ADDRESS)
-    book.check(visitor, Decimal("0.05"))
-    assert book.totals(visitor) == Totals(Decimal(0), Decimal(0))
+    book.check(ADDRESS, Decimal("0.05"))
+    assert book.totals(ADDRESS) == Totals(Decimal(0), Decimal(0))
     with pytest.raises(OverLimit):
-        book.check(visitor, Decimal("0.050001"))
+        book.check(ADDRESS, Decimal("0.050001"))
 
 
 def test_both_totals_the_tool_counts_and_a_stored_form_survive_closing_and_opening_again(tmp_path, opened):
@@ -114,15 +125,15 @@ def test_both_totals_the_tool_counts_and_a_stored_form_survive_closing_and_openi
     now = clock()
     book = opened(settings, now)
     visitor = book.visitor(ADDRESS)
-    book.settle(book.reserve(visitor, Decimal("0.02")), Usage(1_000, 500, 10))
-    book.reserve(book.visitor(OTHER), Decimal("0.01"))
+    book.settle(book.reserve(ADDRESS, Decimal("0.02")), Usage(1_000, 500, 10))
+    book.reserve(OTHER, Decimal("0.01"))
     book.take_tool_call("https://tools.example/mcp")
-    totals = book.totals(visitor)
+    totals = book.totals(ADDRESS)
     book.close()
 
     book = opened(settings, now)
     assert book.visitor(ADDRESS) == visitor
-    assert book.totals(visitor) == totals == Totals(Decimal("0.000175"), Decimal("0.010175"))
+    assert book.totals(ADDRESS) == totals == Totals(Decimal("0.000175"), Decimal("0.010175"))
     assert book.tool_calls("https://tools.example/mcp") == 1
 
 
@@ -131,17 +142,17 @@ def test_at_midnight_utc_both_totals_start_again_and_the_stored_form_of_an_addre
     now = clock(23, 59)
     book = opened(settings, now)
     before = book.visitor(ADDRESS)
-    book.reserve(before, Decimal("0.05"))
+    book.reserve(ADDRESS, Decimal("0.05"))
     book.take_tool_call("https://tools.example/mcp")
     with pytest.raises(OverLimit):
-        book.check(before, Decimal("0.01"))
+        book.check(ADDRESS, Decimal("0.01"))
     (key_before,) = [row[1] for row in _rows(tmp_path)["day"]]
 
     now.advance(minutes=1)
     after = book.visitor(ADDRESS)
     assert after != before
-    assert book.totals(after) == Totals(Decimal(0), Decimal(0))
-    book.check(after, Decimal("0.05"))
+    assert book.totals(ADDRESS) == Totals(Decimal(0), Decimal(0))
+    book.check(ADDRESS, Decimal("0.05"))
     assert book.tool_calls("https://tools.example/mcp") == 0
     # Nothing of the day before is kept: not its key, not its totals, not its counts.
     rows = _rows(tmp_path)
@@ -153,10 +164,10 @@ def test_at_midnight_utc_both_totals_start_again_and_the_stored_form_of_an_addre
 def test_a_reservation_from_a_day_that_has_ended_changes_nothing_today(tmp_path, opened):
     now = clock(23, 59)
     book = opened(_settings(tmp_path), now)
-    reservation = book.reserve(book.visitor(ADDRESS), Decimal("0.01"))
+    reservation = book.reserve(ADDRESS, Decimal("0.01"))
     now.advance(minutes=2)
     assert book.settle(reservation, Usage(1_000, 0, 0)) == Decimal("0.0003")
-    assert book.totals(book.visitor(ADDRESS)) == Totals(Decimal(0), Decimal(0))
+    assert book.totals(ADDRESS) == Totals(Decimal(0), Decimal(0))
     assert _rows(tmp_path)["visitor"] == []
 
 
@@ -173,7 +184,7 @@ def test_one_address_has_one_stored_form_however_it_is_written(tmp_path, opened)
 def test_the_ledger_keeps_no_address_in_a_form_that_can_be_read(tmp_path, opened):
     book = opened(_settings(tmp_path), clock())
     for address in (ADDRESS, "2001:db8::1"):
-        book.settle(book.reserve(book.visitor(address), Decimal("0.01")), None)
+        book.settle(book.reserve(address, Decimal("0.01")), None)
     book.close()
     for path in tmp_path.iterdir():
         content = path.read_bytes()
