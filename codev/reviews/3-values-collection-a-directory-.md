@@ -590,8 +590,8 @@ Read head `0437d57`. Answers in full: `3-review-iter1-rebuttals.md` (not tracked
 #### Claude (APPROVE)
 - **Concern**: a push refused by `main` would also stop the site's deploy → **Rebutted**:
   the plan chose this, so the site and the marketplace file are published together or not at
-  all, and its risk table names the first run as the check. `main` had no branch protection
-  when the plan was written.
+  all, and its risk table names the first run as the check. `main` has no branch protection
+  and no rulesets, as when the plan was written (GitHub's API, 2026-12-17 at 01:03 UTC).
 - **Concern**: three documents give the Pages address before Pages is on → **Addressed**:
   Follow-up Items now asks for Pages before the merge.
 - **Concern**: the C6 "remove" path reaches more than `POLICY.md` → **Addressed**: listed in
