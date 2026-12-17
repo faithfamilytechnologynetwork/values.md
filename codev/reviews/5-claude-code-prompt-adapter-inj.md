@@ -78,7 +78,8 @@ Offline, by the adapter's tests:
 - [x] **SC 15: the tests run in porch's tests check and in the GitHub workflow, beside the
   existing four, and pass with the network blocked.** Porch: run at every phase and for this
   review. GitHub: the workflow's first run on this branch, on pull request 8 at `5a17144`,
-  passed on Ubuntu, and the adapter's step printed "all 25 checks passed". The network is blocked in the test process
+  passed on Ubuntu, and the adapter's step printed "all 25 checks passed". It passed again at
+  `fa4b100`, the head the reviewers read. The network is blocked in the test process
   and in every subprocess the tests start with `run_module`. The checks that run the exact
   printed command cannot add the block. They rely on `--offline` and on the adapter having no
   network code. (Phase 1)
@@ -324,10 +325,35 @@ off (`opt_in_reviews: true`). The PR review below is the first consultation of t
 - **Concern**: a refused preamble leaves the wrappers → **Addressed**: a README departure.
 - The owner's words quoted in the plan → **Addressed**: paraphrased.
 
-### Review Phase (PR)
+### Review Phase (PR, Round 1)
 
-Runs after this document is committed. Its verdicts and answers go in this phase's rebuttal
-file, and any commit made after the last round is listed here as unreviewed.
+The reviewers read the tree at `fa4b100`.
+
+#### Gemini (skipped: quota)
+- Not run.
+
+#### Codex (APPROVE)
+- No concerns raised.
+
+#### Claude (APPROVE)
+- **Concern**: `claude-code-adapter/uv.lock` records the checker's dependencies, so a change to
+  them breaks `uv sync --locked` for the adapter, and nothing says so → **Addressed**: confirmed
+  on a scratch copy, where changing the checker's `typer` bound alone made the lockfile stale.
+  Recorded in `arch.md`.
+- **Concern**: SC 15 cites the workflow passing at an earlier commit than the head →
+  **Addressed**: SC 15 now names `fa4b100` too. Only this document and porch's status file
+  changed between the two.
+- **Concern**: `checks.py` uses the checker's private `fixtures._built` → **N/A** here, since
+  nothing under `spec/` may change. Listed under Follow-up Items.
+- **Concern**: a comment in `hooks.answer` called `place` the only caller that passes a text,
+  and `preamble` passes one too → **Addressed**: the comment is corrected.
+- **Concern**: `test` fails without `uv` on `PATH` → **N/A**: the reviewer noted it as
+  deliberate. Skipping would leave the printed commands untried.
+
+#### Not reviewed
+
+The commit that answers this round came after it, so no reviewer saw it. It changes one comment
+in `hooks.py`, one entry in `arch.md`, and this document. The adapter's 25 checks passed after it.
 
 ## Lessons Learned
 
@@ -387,7 +413,8 @@ file, and any commit made after the last round is listed here as unreviewed.
   "No loader" removed, since the adapter places a package's prompt.
 - Routed: cold — `arch.md` "Repository layout" — a bullet for `claude-code-adapter/`.
 - Routed: cold — `arch.md`, new top-level section "The Claude Code adapter" — the checker as an
-  editable path dependency, no state, the undocumented transcript, refusals at exit 0, the
+  editable path dependency, the adapter's lockfile going stale when the checker's dependencies
+  change, no state, the undocumented transcript, refusals at exit 0, the
   `--no-sync --offline` and `-B -P` command, its tests.
 - Routed: cold — `arch.md` "Checks porch runs" — the build check syncs the adapter, and the
   tests check and the workflow run five commands.
@@ -434,6 +461,7 @@ No flaky tests encountered.
 - The compatibility note's corrections (findings 1 to 8). The architect is collecting them.
 - `valid/limits-in-code-points` cannot be placed by any Claude Code hook (finding 5). Whether
   the standard or the note should say so is the architect's question.
+- A public name for the checker's `fixtures._built`, which the adapter's tests use.
 - The tool-result boundary of part 5, which is optional. Claude Code's `PostToolUse` hook may be
   able to carry a reminder there. This was not checked.
 - `--append-system-prompt-file` as a second route, for users willing to start sessions with a

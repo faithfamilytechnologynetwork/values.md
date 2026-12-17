@@ -55,7 +55,7 @@ def answer(event: str, text: str | None = None, message: str | None = None) -> d
     if text is None and message is None:
         return None
     result: dict = {}
-    if text is not None:  # measured by `place`, the only caller that passes a text
+    if text is not None:  # already measured by the caller, `place` or `preamble`
         result["hookSpecificOutput"] = {"hookEventName": event, "additionalContext": text}
     if message is not None:
         result["systemMessage"] = messages.measured(message)

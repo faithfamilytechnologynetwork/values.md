@@ -110,6 +110,9 @@ the standard.
 - The checker is an editable path dependency, used for reading, validity and rendering.
   Editable matters: `render` finds `spec/prompts/` from its own location. Nothing from `spec/`
   is copied.
+- `claude-code-adapter/uv.lock` records the checker's dependencies. A change to them in
+  `spec/checker/pyproject.toml` needs `uv lock --project claude-code-adapter` as well, or the
+  build check and the GitHub workflow fail on a stale lockfile.
 - It keeps no state and writes no file. Each hook run reads the package and the session's
   transcript afresh, and finds an earlier placement by its opening tag, in hook output
   entries only, after the latest compaction boundary.
