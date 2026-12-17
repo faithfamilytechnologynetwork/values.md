@@ -358,7 +358,7 @@ def test_a_refused_folder_is_listed_with_its_rules_and_cannot_be_activated(run, 
         {"folder": "c-broken", "outcome": "invalid", "rules": ["V1"]},
     ]
     assert [offer["id"] for offer in offers["offers"]] == ["plain", "package/a-valid-package"]
-    # None of the owner's examples is in this collection, so only the plain pane is first.
+    # None of the three first examples is in this collection, so only the plain pane is first.
     assert offers["first"] == ["plain"]
     assert [(answer.status_code, answer.json()) for answer in answers] == [(400, {"message": web.NOT_OFFERED})] * 2
 

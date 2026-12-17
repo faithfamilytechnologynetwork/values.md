@@ -89,7 +89,7 @@ POLICY = (
 
 COOKIE = "conversation"
 MOST_PANES = 5
-# The panes a visitor sees first, after the plain pane: the examples the owner named, in mode A.
+# The panes a visitor sees first, after the plain pane: the three examples the specification names, in mode A.
 FIRST_PACKAGES = ("example-islam", "example-roman-catholic", "example-principled-pluralism")
 PLAIN = "plain"
 # The most a request's body may be. A message of the largest size allowed, written entirely in

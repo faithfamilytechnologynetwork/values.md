@@ -13,10 +13,13 @@ checker commands, and 623 offline tests with network sockets and name lookups bl
 phases 2 and 3, and all 8 passed again on the final tree for this review (2026-12-17, 02:34
 UTC, with the project's key).
 
-The service is not yet at a public address. The plan puts the first public deployment after
-this pull request, on the owner's say-so, because the service deploys from `main`. So the
-two (service) criteria, the README's public address and the first days of finding 5 are still
-open. A private run of the container with the real key is the evidence so far.
+The service is not yet at a public address, and this pull request does not verify the public
+deployment. The owner's standing word is that the service is deployed after the merge, on his
+separate say-so, and nothing goes to Railway from this branch. So the two (service) criteria,
+the README's public address and the first days of finding 5 are owed after the merge. Before
+the merge, the verify phase runs the host locally, in its container, and its record is added
+to this document (the architect's decision, 2026-12-17, 02:39 UTC). A private run of the
+container with the real key is the evidence so far.
 
 ## Spec Compliance
 
@@ -44,14 +47,15 @@ names are in `reference/tests/`.
 **The public service**
 
 - [ ] **(service) The service answers at a public HTTPS address, and a visitor with nothing
-  installed gets an answer in each of the four first panes.** Not yet: after the merge, on
-  the owner's say-so. The same container was run privately (2026-12-17, 01:58 to 02:00 UTC):
+  installed gets an answer in each of the four first panes.** Not verified in this pull
+  request. It is owed after the merge, on the owner's separate say-so. The same container was run privately (2026-12-17, 01:58 to 02:00 UTC):
   one question through the service's own API, as the page sends it, was answered in all four
   first panes, in 24.7 seconds, for $0.0063. Before the turn, the Islam pane's head named
   Ansari and its address. The turn then connected Ansari and called `answer_islamic_question`
   once.
 - [ ] **(service) A change merged to `values/` is deployed with nobody doing anything, and the
-  page shows the new commit.** Not yet: the verify phase, step 3 of the plan.
+  page shows the new commit.** Not verified in this pull request. It is owed after the
+  merge: step 3 of the plan's verify steps.
 - [x] **The page shows the commit it is serving, as a link.** The commit comes from
   `RAILWAY_GIT_COMMIT_SHA` and is linked under `REPOSITORY_URL`
   (`test_the_offers_carry_what_is_shown_before_a_value_system_is_activated`, and
@@ -291,7 +295,8 @@ names are in `reference/tests/`.
   does not. An autouse fixture removes every variable the host reads, so the suite does not
   depend on the shell's environment. On Linux, in the container (Python 3.14.11, aarch64), 622
   of 623 pass. The other runs `git ls-files`, and the image holds no repository by design.
-  (Every phase)
+  The project declares Python 3.11 or later. For this review the suite was also run on 3.11,
+  3.12 and 3.13, and 623 pass on each. CI and the container use 3.14 only. (Every phase)
 
 ### What this project found out (part 9)
 
@@ -368,6 +373,9 @@ names are in `reference/tests/`.
 
 ### Deviations from the specification
 
+Each of these is the architect's decision, and by the architect's instruction it is recorded
+here and the spec is not amended. The owner sees them at the `pr` gate.
+
 1. **Tool servers are connected at a pane's first admitted turn, not when its package is
    activated** (our spec's part 7). The architect decided this on 2026-12-17 at 01:44 UTC.
    Setting up a conversation had no limit of its own, and it opened a session with every
@@ -404,10 +412,11 @@ names are in `reference/tests/`.
   deviation 3.
 - The start-up refusal when SQLite will not take `secure_delete`. This SQLite (3.50.4) takes
   it, and a refusing one would mean faking the database module.
-- The GitHub workflow's new `reference` job. It runs for the first time on this pull request.
 - Whether Railway's builder reads `reference/Dockerfile.dockerignore`. Only BuildKit does. A
   clean clone holds neither `.venv` nor the data directory's contents, so a builder that
   ignores the file would build the same image from a clean clone.
+- The public deployment, and with it the two (service) criteria and the plan's verify steps
+  1 to 7. They are owed after the merge, on the owner's separate say-so.
 - Railway's behaviour: deploying on a push, the volume across a redeploy, whether `X-Real-IP`
   replaces a value the client sends, and a response held open for a whole turn. The plan says
   which of these Railway documents. The verify phase observes each.
@@ -423,10 +432,11 @@ names are in `reference/tests/`.
 Each plan phase's commits were reviewed in that phase's rounds. `c3ceb61` (the layout after
 phase 5's second round) and `029e137` (connecting at the first turn) were in phase 6's
 diff for both of its rounds. Made after phase 6's last round (of `6492f8e`): `924b8c4` and
-`08192d3`, which change only the builder's thread file; porch's own commits; and the commit
-that holds this review, the architecture and lessons notes, and the removal from the branch
-of the builder's thread and two spec-phase response files, which this repository keeps off
-its branches. The pull request's review round covers these.
+`08192d3`, which change only the builder's thread file; porch's own commits; `d994d44`, this
+review with the architecture and lessons notes; and `7cc4cb9`, which takes the builder's thread
+and two spec-phase response files off the branch, as this repository keeps them off its
+branches. The pull request's first review round saw all of these, at `5186779`. The answers to
+that round are in the commit after it, which the pull request's second round is to review.
 
 ## Deviations from Plan
 
@@ -505,9 +515,12 @@ its branches. The pull request's review round covers these.
 
 ### After the merge: the verify phase
 
-Not started. The plan puts the public deployment after the merge, because the service deploys
-from `main`. In porch's protocol, verify comes before the merge. How the two fit together is
-for the architect (Follow-up Items).
+The plan put the public deployment in the verify phase, after the merge, because the service
+deploys from `main`. In porch's protocol, verify comes before the merge. The architect decided
+on 2026-12-17 at 02:39 UTC: the verify phase runs the host locally, in its container, before
+the merge, and its record goes in this document, not in the builder's thread. Nothing goes to
+Railway from this branch. The plan's seven verify steps are owed after the merge, on the
+owner's separate say-so.
 
 ## Consultation Feedback
 
@@ -843,6 +856,40 @@ list on issue #2, which the spec answered.
 - **Concern**: `EXPOSE 8000` is fixed while `PORT` is a setting, and the image carries the
   tests. → **N/A**: cosmetic, no change.
 
+### Review Phase (Round 1, the pull request at `5186779`)
+
+#### Gemini (skipped, quota)
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: The public-service criteria are unmet, so the project is incomplete. Verify them
+  before the merge, or have the owner approve a spec change. → **Rebutted**: the owner's
+  standing word, relayed by the architect at 02:39 UTC, is that the service is deployed after
+  the merge, on his separate say-so, with nothing sent to Railway from this branch. The plan he
+  approved puts the deployment there. The pull request refers to issue #2 and does not close
+  it. The review now says the public deployment is not verified and is owed after the merge.
+- **Concern**: The three deviations contradict the approved spec, and decisions recorded in the
+  review do not amend it. → **Rebutted**: the architect's instruction is to record them in the
+  review and not to amend the spec. The owner sees them at the `pr` gate. The deviations
+  section now says so.
+- **Concern**: An extra blank line at the end of `reference/tests/test_settings.py`. →
+  **Addressed**.
+- Codex also noted that both GitHub jobs passed on the pull request, the new `reference` job
+  among them (run 49961034070, at `5186779`).
+
+#### Claude (APPROVE)
+- **Concern**: Setting up a conversation also reads the collection again, without a limit, and
+  `OPERATING.md` names only the list of offers. → **Addressed** in `OPERATING.md`.
+- **Concern**: The shutdown's `gather` has no `return_exceptions`, so a failed close could skip
+  closing the provider's client. → **N/A**: the process is exiting, and an escaping error
+  should be seen, as in phase 5's answer. No change.
+- **Concern**: The declared floor of Python 3.11 is never exercised. → **Addressed** in part:
+  the suite passes on 3.11, 3.12 and 3.13. The floor stays, and CI runs only 3.14 (Follow-up
+  Items).
+- **Concern**: The own-address check refuses every tool server on a machine that lets a socket
+  bind any address. → **Addressed**: `OPERATING.md` names the setting and the symptom.
+- **Concern**: Two comments under `reference/` say "the owner". → **Addressed**: they name the
+  specification instead.
+
 ### Decisions by the architect and the owner during the build
 
 - 2026-12-16: the spec approved in its cut form (owner); the plan approved at `4d57e0d`
@@ -855,6 +902,9 @@ list on issue #2, which the spec answered.
 - 2026-12-17, 01:44 UTC: connect tool servers at a pane's first turn (deviation 1).
 - 2026-12-17, 02:18 UTC: `BROWSER_URL` stays unset in the guide until the collection's site has
   been seen live; `main` is not merged into this branch until the architect says so.
+- 2026-12-17, 02:39 UTC: the pull request refers to issue #2 and does not close it, since the
+  issue closes when the public service is up; verify runs locally before the merge, with its
+  record in this document; nothing goes to Railway from this branch.
 
 ## Lessons Learned
 
@@ -918,8 +968,9 @@ list on issue #2, which the spec answered.
   how many rounds a lane has missed.
 - The protocol's verify phase expects the builder's thread to be committed on the branch,
   while this repository keeps thread files off it. Its verify phase also comes before the
-  merge, where this plan's public deployment needs `main`. A project like this one needs a
-  stated way to reconcile both.
+  merge, where this plan's public deployment needs `main`. Here the architect settled both: the
+  verify record goes in the review document, and the public deployment follows the merge. The
+  protocol could name both choices, so that a plan meets them at the plan gate.
 
 ## Architecture Updates
 
@@ -995,8 +1046,8 @@ It has not failed, but it is the assertion most likely to fail on a heavily load
   deployed by itself with the totals kept, a low visitor limit reached); observe `X-Real-IP`;
   write the public address into `reference/README.md`; set `BROWSER_URL` once the
   collection's site is live; and read finding 5's first days from the log. The owner confirms
-  with the Ansari project before the address is announced. How this fits porch's verify
-  before the merge is for the architect.
+  with the Ansari project before the address is announced. This is owed after the merge, on
+  the owner's separate say-so. The verify phase before the merge runs the host locally only.
 - **The daily limits** are to be set again once finding 5 says what the service really costs.
 - **Issue #6**: the prompt-fade demonstration, and host tests 32, 36 and 40.
 - **Issue #5**: the Claude Code prompt adapter.
@@ -1004,6 +1055,8 @@ It has not failed, but it is the assertion most likely to fail on a heavily load
 - **The root README** could point to `reference/` and, later, the public address: for the
   architect.
 - **Findings 4a to 4h** for the standard's next version.
+- **Python versions**: CI tests only Python 3.14, while the project declares 3.11 or later. The
+  suite passed on 3.11 to 3.13 once, for this review.
 - **Small items carried from the reviews**: the `sse` client has no read timeout; an empty tool
   result goes back as an empty string; `netguard.Transport` drops the pool httpx2 built, with
   no comment saying so; tool names are not checked before they are sent; no test shows a

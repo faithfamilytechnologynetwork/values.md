@@ -133,11 +133,19 @@ after another without a model request, by leaving each first turn while it conne
 a known limit, and the off switch is the remedy. Calls, as distinct from connections, are
 limited to `TOOL_CALLS_PER_DAY` for each server.
 
+A tool server is connected only at a public address that is not this machine's own, and an
+address is the machine's own when a socket can be bound to it. On a machine set to let a
+socket bind any address (on Linux, `net.ipv4.ip_nonlocal_bind` or `net.ipv6.ip_nonlocal_bind`
+set to 1), every address counts as its own, so every tool server is shown as not connected,
+with its address named as one of this machine's.
+
 **Other limits.** A request's body may be at most 64 KiB, which is not a setting. At the
 default `MESSAGE_LIMIT` a message always fits. A `MESSAGE_LIMIT` above about 5,400 characters
 could let a long message be refused as too large before its length is checked. The list of
-what can be put in a pane is read from the collection on every request for it, and the
-service does not limit how often that is asked.
+what can be put in a pane is read from the collection on every request for it, and so is
+the collection when a conversation is set up or replaced. The service does not limit how often
+either is asked. Each costs the instance some processor time, not money or connections, and
+the off switch is the remedy.
 
 ## The log
 

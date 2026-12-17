@@ -163,4 +163,3 @@ def test_the_operator_s_guide_gives_every_setting_with_its_default():
 
 def test_the_tests_clear_every_variable_the_host_reads():
     assert HOST_VARIABLES == {variable for variable, _, _ in VARIABLES.values()} | {KEY_VARIABLE}
-
