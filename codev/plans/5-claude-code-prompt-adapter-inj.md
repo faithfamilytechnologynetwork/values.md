@@ -455,7 +455,7 @@ The live checks are the test plan:
 | The transcript shapes differ in the interactive mode, or in a later version. | Medium | Medium | The live checks read real interactive transcripts before phase 4 is committed. The README records the version. |
 | A hook through `uv run` is slow. | Low | Medium | Measured in phase 4. If it approaches the timeout, the architect hears before anything changes. |
 | The root README, porch's checks or the workflow are changed by other projects at the same time. | High | Low | One line or step each; a conflict is resolved at merge. |
-| A live check costs model calls on the owner's account, which showed 80% of its weekly limit used on 2026-12-16. | Certain | Low | The smallest model, short prompts, the one smoke check in phase 3 and the six checks in phase 4, and nothing else. |
+| A live check costs model calls. | Certain | Low | The smallest model, short prompts, the one smoke check in phase 3 and the six checks in phase 4, and nothing else. |
 
 ## Documentation Updates
 

@@ -41,6 +41,21 @@ Durable engineering lessons from work in this repository. Each one names what it
 - A redistributed public-domain transcription may follow a later printing than its title page
   suggests. Compare the text against sibling editions before bundling it, and check the
   distributor's terms on using its name.
+- [From 5] Before a document says an outside tool cannot do something, check the tool's own
+  flags and settings for the plain route. A spec said an adapter could not reach Claude Code's
+  system prompt; the owner asked about a launch flag that does. Applies when a design rests on
+  a limit of an outside tool, not when the limit is documented. Came from something that went
+  wrong.
+- [From 5] Run an outside tool's edge paths live, not only its main one. Forks, `/clear` and
+  compaction showed two behaviours no documentation gave (a fork's transcript does not exist
+  when its first hook runs; parallel hooks reach the model in the order they finish). Applies
+  when code depends on undocumented behaviour of an outside tool. Came from something that
+  went right.
+- [From 5] When live checks start model sessions, state the budget in prompts, count them as
+  they run, and keep any script that starts a session behind a main guard. Six checks
+  described as short sessions took 29 prompts and 2 compactions, and importing one script
+  reran a check. Applies whenever a check starts a model session. Came from something that
+  went wrong.
 
 ## Working with reviewers
 
