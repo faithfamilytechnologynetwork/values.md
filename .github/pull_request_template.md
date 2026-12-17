@@ -35,3 +35,9 @@ what is listed. A maintainer reviews the package against this checklist.
 
 - For each file under `references/`, its source and its status: public domain, mine to offer,
   or under an accepted licence (or "none"):
+
+**For the maintainer**
+
+- Date the steward's statement was read (for `organization` or `official`):
+- For each declared server, the date it was reviewed and the tools it listed:
+- For each declared model, the date it was loaded:

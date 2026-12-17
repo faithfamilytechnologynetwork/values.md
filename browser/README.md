@@ -20,7 +20,7 @@ uv run --project browser python -m values_browser check values/
 uv run --project browser python -m values_browser build values/ --out "$(mktemp -d)/site"
 uv run --project browser python -m values_browser marketplace values/
 uv run --project browser python -m values_browser marketplace values/ --write .claude-plugin/marketplace.json
-git diff -z --name-only --no-renames main HEAD | uv run --project browser python -m values_browser changes
+git diff -z --name-only --no-renames main...HEAD | uv run --project browser python -m values_browser changes
 uv run --project browser python -m values_browser tests
 ```
 
@@ -42,7 +42,8 @@ uv run --project browser python -m values_browser tests
   go in or is a directory.
 - `changes` reads the paths a pull request changes, separated by NUL as `git diff -z` writes
   them, prints them, and applies the one-folder rule. It exits 0 when the rule holds and 1
-  when it does not.
+  when it does not. Above, `main...HEAD` gives the paths the branch changed since it left
+  `main`, as the pull request job judges them.
 - `tests` runs this program's tests. The cases and their expected results are in
   [`fixtures/`](fixtures/), written by hand.
 

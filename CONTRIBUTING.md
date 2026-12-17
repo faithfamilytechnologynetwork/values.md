@@ -141,7 +141,7 @@ Commit your folder on a branch, then run these from the root of the repository:
 uv sync --project browser --locked
 uv run --project browser python -m values_browser check values/
 uv run --project browser python -m values_browser build values/ --out "$(mktemp -d)/site"
-git diff -z --name-only --no-renames main HEAD | uv run --project browser python -m values_browser changes
+git diff -z --name-only --no-renames main...HEAD | uv run --project browser python -m values_browser changes
 ```
 
 - The first installs the program's environment. It is the only one that uses the network.
@@ -151,9 +151,9 @@ git diff -z --name-only --no-renames main HEAD | uv run --project browser python
 - `build` makes the collection's website, your package's page included, as a trial. To look
   at the page, give `--out` a directory of your own that does not exist yet, and open
   `values/<name>/index.html` inside it.
-- The last line lists what your branch changes from `main`, and checks that it is one folder
-  under `values/` and nothing else. `main` here is this repository's main branch, as your
-  branch started from it.
+- The last line lists what your branch changes since it left `main`, this repository's main
+  branch, and checks that it is one folder under `values/` and nothing else. Changes made on
+  `main` since then are not counted.
 
 [`browser/README.md`](browser/README.md) says what each command prints and how each rule is
 read.
