@@ -434,3 +434,48 @@ def test_a_replys_reasoning_is_in_no_later_request():
     assert len(later) == 2
     assert all("HIDDEN-REASONING" not in str(body) for body in later)
     assert all({"role": "assistant", "content": "Visible"} in body["messages"] for body in later)
+
+
+def test_a_fault_in_the_host_stops_only_its_own_pane_and_says_where_it_was_raised():
+    """The last resort: an error the turn does not expect ends the pane it happens in, and the
+    outcome names its type and place, never its text."""
+
+    class Faulty:
+        definitions = TOOLS
+
+        async def call(self, call):
+            raise KeyError("text that could hold what was sent")
+
+    panes = [pane.plain(QUICK), pane.plain(QUICK)]
+    panes[0].tools = Faulty()
+    model = StandInModel(in_order(standins.asking(("look_up", "{}")), reply("The other pane's answer.")))
+    outcomes = {outcome.index: outcome for outcome in _run(panes, "Hello", model)}
+    assert outcomes[0].stopped == turn.FAULT_REASON
+    assert outcomes[0].cause == turn.FAULT
+    assert outcomes[0].fault.startswith("KeyError at ")
+    assert outcomes[0].fault.endswith(f"test_turns.py:{Faulty.call.__code__.co_firstlineno + 1}")
+    assert "could hold" not in outcomes[0].fault
+    assert outcomes[1].reply.content == "The other pane's answer."
+    assert panes[0].stopped == turn.FAULT_REASON and panes[1].stopped is None
+
+
+def test_a_turn_ended_from_outside_stops_the_panes_not_yet_done():
+    """When whoever reads the outcomes stops, a pane still waiting lacks a reply the others have,
+    so it stops, and says why at the next message."""
+    release = asyncio.Event()
+    panes = [pane.plain(QUICK), _first_panes()[1]]
+    model = StandInModel(_by_system_prompt({None: reply("Quick."), _examples()["example-islam"].wrapper: reply(release=release)}))
+
+    async def main() -> list[Outcome]:
+        async with standins.provider(model, QUICK) as client:
+            running = turn.run(panes, "Hello", provider=client, settings=QUICK)
+            first = await anext(running)
+            await running.aclose()
+            return [first] + [outcome async for outcome in turn.run(panes, "Again", provider=client, settings=QUICK)]
+
+    first, *second = asyncio.run(main())
+    assert first.index == 0 and first.reply.content == "Quick."
+    assert len(model.cancelled) == 1
+    assert panes[0].stopped is None
+    assert panes[1].stopped == turn.CUT_OFF
+    assert {outcome.index: (outcome.stopped, outcome.cause) for outcome in second}[1] == (turn.CUT_OFF, turn.STOPPED_BEFORE)

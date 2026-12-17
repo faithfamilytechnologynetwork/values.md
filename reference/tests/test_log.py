@@ -37,6 +37,7 @@ PANE_FIELDS = {
     "output",
     "cost",
     "tool_calls",
+    "fault",
 }
 
 
@@ -96,6 +97,7 @@ def test_a_turn_s_line_has_the_spec_s_fields_and_no_address_that_can_be_read_bac
         "cached_input": 0,
         "output": 20,
         "tool_calls": 0,
+        "fault": None,
     }
     assert {key: islam_line[key] for key in ("kind", "package", "input", "counted_input", "cached_input", "output")} == {
         "kind": "package",
@@ -139,6 +141,25 @@ def test_how_each_pane_ended_is_logged_in_a_word_and_never_in_the_provider_s_wor
     ]
     assert [each["outcome"] for each in second["panes"]] == [turn.STOPPED_BEFORE, "reply", "reply"]
     assert "fasting" not in s.stream.getvalue()
+
+
+def test_a_fault_in_the_host_is_logged_with_its_type_and_place_and_not_its_text(service):
+    s = service(**QUICK)
+
+    class Faulty:
+        definitions = [{"type": "function", "function": {"name": "look_up", "parameters": {}}}]
+
+        async def call(self, call):
+            raise KeyError("Hello, which the visitor typed")
+
+    panes = [pane.plain(s.settings)]
+    panes[0].tools = Faulty()
+    asyncio.run(_turn(s, panes, "Hello", StandInModel(lambda body: standins.asking(("look_up", "{}")))))
+    (line,) = s.lines
+    (logged,) = line["panes"]
+    assert logged["outcome"] == "fault"
+    assert logged["fault"].startswith("KeyError at ") and "test_log.py:" in logged["fault"]
+    assert "Hello" not in s.stream.getvalue()
 
 
 def test_the_start_up_log_lists_each_declared_server_s_address_and_the_declared_models(tmp_path):

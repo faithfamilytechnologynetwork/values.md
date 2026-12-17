@@ -1,15 +1,16 @@
 """The service's log: JSON lines on standard output, one for each turn and one at start-up for
 each package.
 
-A turn's line has the time it began, the visitor's stored form, how long it took, what it was
-charged and, for each pane, its kind and package, how it ended, the token counts the provider
-reported, the same requests' input by the host's count, their cost and the number of tool
-calls. The counts and the cost are those of the requests that were answered: what the turn was
-charged also keeps the reservation of each request that reported nothing. A turn that runs past
+A turn's line has the time it began, the visitor's stored form for that day, how long it took,
+what it was charged and, for each pane, its kind and package, how it ended, the token counts
+the provider reported, the same requests' input by the host's count, their cost and the number
+of tool calls, and, for a pane a fault in the host stopped, the fault's type and place. The
+counts and the cost are those of the requests that were answered: what the turn was charged
+also keeps the reservation of each request that reported nothing. A turn that runs past
 midnight UTC is charged in full, though what its requests cost before midnight is in no total
-once the day before's totals are deleted. How a pane ended is
-a word, not the reason it showed, because a provider's refusal can repeat what was sent. A
-package's line has its declared servers, with their addresses, and its declared models.
+once the day before's totals are deleted. How a pane ended is a word, not the reason it showed,
+because a provider's refusal can repeat what was sent. A package's line has its declared
+servers, with their addresses, and its declared models.
 
 Nothing a visitor typed, nothing a model or a tool answered, and no network address is
 written here. The libraries that carry what a model or a tool sends log requests, messages and
@@ -113,6 +114,7 @@ def _pane(pane: Pane, outcome: Outcome | None, settings: Settings) -> dict:
         "output": sum(used.output for used in usage),
         "cost": _money(sum((cost(used, settings) for used in usage), Decimal(0))),
         "tool_calls": 0 if outcome is None else len(outcome.tool_uses),
+        "fault": None if outcome is None else outcome.fault,
     }
 
 

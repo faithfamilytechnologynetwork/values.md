@@ -673,3 +673,123 @@ For phase 6 (`reference/OPERATING.md`, `reference/README.md`) and the review:
 - Readings to list in the review: `Log.startup` names only valid packages (refused and
   unjudgeable ones are never active); `test_many_turns_started_at_once` asserting exactly 16 in
   progress is the assertion most likely to flake on a loaded machine.
+
+## 2026-12-16 — phase 5 (the page)
+
+Built: `web.py` (a Starlette application), the page in `static/` (one HTML file, one script, one
+stylesheet, no build step and nothing from another origin), and the `serve` command. Starlette
+and uvicorn are now runtime dependencies.
+
+How it works:
+- `GET /api/offers` reads the collection each time. Each offer has an identifier (`plain`,
+  `package/<folder>`, `model/<folder>/<n>`), the disclosure of part 8 before activation, and the
+  head its pane will have. Refused and unjudgeable folders are listed with their rules. The
+  commit, when set, is a link under `REPOSITORY_URL`, and each source is a link to its folder at
+  that commit.
+- `POST /api/conversation` takes only those identifiers, so no request carries a package, a key,
+  a model name or a tool address. It closes the cookie's conversation first, so a change to the
+  panes starts a new conversation in every pane, and the old one's tools close on a task of
+  their own.
+- `POST /api/turn` streams one JSON line per pane as each is done, then `{"done": true}`. The turn
+  runs on its own task, so however the response ends (finished, the visitor gone, never started)
+  the turn is cancelled, its panes stopped and its line logged before its places are given back.
+- `GET /api/sent/{pane}` gives the pane's last request body as it was sent.
+- The cookie is `conversation=<start token>.<identifier>; Path=/; Secure; HttpOnly;
+  SameSite=Strict`. A wrong token gets "the service was updated"; the right token and no
+  conversation gets the idle message.
+- Every response, a 500 included, carries the content security policy, `nosniff` and `no-store`:
+  the guard sits outside Starlette's own error handling.
+- At start: `serve` quietens the libraries, opens the ledger (failing with a plain message, as
+  for a missing key), and runs uvicorn with no access log and no proxy headers read. The
+  lifespan writes the start-up lines before anything is served, runs the sweep each minute
+  (idle conversations, and `begin_today` so the day's key goes at midnight), and at the stop
+  closes every conversation's tools and the provider.
+
+Decisions the spec and plan leave open, each the simplest deterministic one, each pinned by a test:
+- **The origin check** compares the Origin's host and port with `Host`, and not the scheme: TLS
+  ends at the platform's proxy, so the service cannot see which scheme the browser used. Any
+  other host or port is refused. With `SameSite=Strict`, a page at the same host over plain
+  HTTP gets no cookie anyway.
+- **The browser link** is `BROWSER_URL/<folder>`. Issue #3 fixes no form for a package's page;
+  the browser should match this, or this changes when it does.
+- **Who runs the service** is stated as the values.md project, the spec's operator for the public
+  service. It is not a setting.
+- **A conversation is made at the first message**, not when the page opens, so a page view does
+  not take one of the 50 places.
+- **The panes cannot be changed while a message is being answered** (409), so a turn never runs
+  on panes being closed.
+- **A pane cut off when the visitor leaves stops**, as a pane that reached the deadline does,
+  because it lacks a reply the other panes have. Found by a test: before, the next message sent
+  two user messages in a row in that pane.
+- **The last resort for a fault in the host** (carried from phase 3): an unexpected error stops
+  only its own pane, which says so, and the log line records the error's type and place, not its
+  text.
+- **The turn's log line has the stored form of the day the turn began**, taken at admission, so
+  nothing at the turn's end can fail after it and hide why it ended (carried from phase 4), and a
+  stored form appears only in lines timed on its own day.
+- **The address header** must hold exactly one value that is an address; anything else is
+  refused (400), as is a connection with no address.
+- **Requests** are JSON objects with exactly the expected keys, at most 64 KiB. An empty message,
+  or one that is not valid text, is refused.
+- **The status of each refusal**: 413 too long, 409 a turn in progress, 429 an allowance, 503 off,
+  busy or full; the page shows the message.
+
+Also in this phase:
+- Every item carried from phase 4 is done: `quiet_libraries` then the start-up log before
+  serving; no access log; the address checked; the turn read through `aclosing` and released if
+  its response never starts; no ledger call in `Admission.run`'s `finally`; `sweep` on a timer
+  that also begins the day; the conversation touched at the turn's end; dropped tools closed off
+  the request path; the ledger and limits on the loop's thread (every endpoint is a coroutine,
+  and `serve` opens the ledger on the thread uvicorn runs the loop on).
+- `reference/data/` now exists in a checkout, with a `.gitignore` that keeps everything in it out.
+- The tests now block the system's resolver as well as sockets: pytest-socket alone did not stop
+  a name lookup, which can reach the network by itself.
+- Not covered by a test: the shield around the turn's cleanup (it matters only when the whole
+  request is cancelled, as at a server stop) and `aclosing` in `_run` (the turn's task is never
+  suspended at a yield when it is cancelled). Both are defensive.
+
+Tests: 595 offline tests pass (545 before this phase), with `ResourceWarning` and unraisable
+exceptions as errors; `ruff check --select F,E9` is clean. New: `tests/test_web.py` (41), and
+tests for the fault, the cut-off pane, `close_all`, `begin_today`, the fault in the log, `serve`
+(no key, no data directory, its wiring) and the blocked resolver.
+
+Deliberate breaks: 48, each in a copy-and-restore run that checks every file is back byte for
+byte. Every one fails, on the test meant for it: the policy, the guard's place, the origin
+(port and scheme ignored, no Origin accepted), the cookie's attributes, the start token, the
+two end messages, the touch at the turn's end, the address header (read when unset, not
+checked, two values), places kept by a turn that never starts, the turn not cancelled when the
+visitor leaves, lines held until every pane is done, markup escaped, panes changed mid-turn, the
+old conversation kept or its tools closed on the request, no start-up log, nothing closed at the
+stop, the timer (no sweep, no new day), extra keys, a leading zero, no size limit, an empty or
+invalid message, live chat off, the browser and source links, the fallback and the head sent
+with an outcome, the first panes' order, the cut-off pane, the fault (no last resort, its text
+kept, not logged), the stored form taken at the end, `close_all`, `begin_today`, the access log,
+proxy headers, the libraries not quietened, `innerHTML`, an inline style, the platform-log
+notice, a script from another origin. Three tests were tightened by the run:
+- "places kept by a turn that never starts" passed at first. Under ASGI 2.3 the turn has begun
+  when the first send fails, so the turn's own `finally` gives the places back; under 2.4 the
+  send fails before the turn's task runs, and only the response's own release does. The test
+  now runs under both.
+- the dropped-tools test hung for an hour when the close was moved onto the request (the slow
+  stand-in close held the service's stop); its waits are now bounded and the slow close is
+  cancelled whatever happens.
+- the timer test's waits are bounded, and a 500 is now tested to carry the policy (the guard
+  sits outside Starlette's error handling; a break that moves it inside fails).
+
+Manual check at phone width (390 by 844, as a phone, in headless Chrome driven over its
+DevTools pipe; the Chrome extension was not connected), against `serve` on 127.0.0.1 with the
+project's key:
+- The first page shows four panes, plain then the three examples in mode A, with a switcher
+  button for each; nothing is wider than the screen; no error in the console.
+- One message to every pane: all four answered, the Islam pane after one call to its declared
+  tool server, shown in the pane. The turn was charged $0.0036.
+- Each pane was reached through its switcher button and screenshotted.
+- The cookie, set over plain HTTP on 127.0.0.1 (a secure context to the browser), is
+  `Secure; HttpOnly; SameSite=Strict; Path=/`, and `document.cookie` is empty.
+- The log held the start-up lines and the turn's line (no text, no address, no key), and the
+  stop ran the shutdown with no error. No request line: the access log is off.
+- Screenshots kept for the review: `2-phase_5-phone-first-page.png` (the first page) and
+  `2-phase_5-phone-answered.png` (the Islam pane after the answer), in this project's folder.
+- Seen in the check, left as is: the message box is sticky at the bottom, so on a phone it
+  covers the lower part of whatever is scrolled behind it, and the notices are read by
+  scrolling above it.

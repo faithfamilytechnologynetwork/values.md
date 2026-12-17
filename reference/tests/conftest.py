@@ -8,6 +8,7 @@ import io
 import json
 import os
 import shutil
+import socket
 import tempfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -30,6 +31,19 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if item.get_closest_marker("live"):
             item.add_marker(pytest.mark.enable_socket)
+
+
+@pytest.fixture(autouse=True)
+def no_name_lookups(request, monkeypatch) -> None:
+    """pytest-socket stops a test opening a network socket, but not asking the system's resolver,
+    which can reach the network by itself. So outside the live tests a lookup fails."""
+    if request.node.get_closest_marker("live"):
+        return
+
+    def refused(*args, **kwargs):
+        raise OSError("a name lookup in a test that may not use the network")
+
+    monkeypatch.setattr(socket, "getaddrinfo", refused)
 
 
 def fixture_entries() -> list[dict]:

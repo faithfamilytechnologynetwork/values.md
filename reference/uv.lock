@@ -955,7 +955,9 @@ dependencies = [
     { name = "httpx2" },
     { name = "mcp" },
     { name = "mcp-types" },
+    { name = "starlette" },
     { name = "typer" },
+    { name = "uvicorn" },
     { name = "values-checker" },
 ]
 
@@ -963,7 +965,6 @@ dependencies = [
 dev = [
     { name = "pytest" },
     { name = "pytest-socket" },
-    { name = "uvicorn" },
 ]
 
 [package.metadata]
@@ -972,7 +973,9 @@ requires-dist = [
     { name = "httpx2", specifier = ">=2.18.1" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "mcp-types", specifier = ">=2.3.0" },
+    { name = "starlette", specifier = ">=1.10.0" },
     { name = "typer", specifier = ">=0.12" },
+    { name = "uvicorn", specifier = ">=0.58.0" },
     { name = "values-checker", editable = "../spec/checker" },
 ]
 
@@ -980,5 +983,4 @@ requires-dist = [
 dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-socket", specifier = ">=0.7" },
-    { name = "uvicorn", specifier = ">=0.58.0" },
 ]

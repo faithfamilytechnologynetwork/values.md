@@ -138,6 +138,11 @@ class Limits:
         if conversation is not None:
             self._on_drop(conversation.value)
 
+    def close_all(self) -> None:
+        """Closes every conversation, as the service stops."""
+        for identifier in list(self._conversations):
+            self.close(identifier)
+
     def sweep(self) -> None:
         """Drops every conversation idle for the set number of minutes."""
         now = self._clock()
@@ -164,9 +169,12 @@ class Limits:
             raise self.allowance(over.which) from None
         if self._places + panes > settings.model_requests:
             raise Busy(BUSY)
+        # The stored form for the turn's log line is taken now, so that nothing the turn's end
+        # does can fail after the turn and hide why it ended.
+        stored = self.ledger.visitor(address)
         self._turns.add(visitor)
         self._places += panes
-        return Admission(self, address, visitor, panes)
+        return Admission(self, address, visitor, panes, stored)
 
     def allowance(self, which: str) -> Refusal:
         """The refusal for a spending limit that has been reached, saying when it starts again."""
@@ -193,13 +201,15 @@ class Admission:
     """An admitted turn. It holds its visitor's turn and its places until it is released, which
     `run` does when the turn ends."""
 
-    def __init__(self, limits: Limits, address: str, visitor: str, places: int) -> None:
+    def __init__(self, limits: Limits, address: str, visitor: str, places: int, stored: str) -> None:
         # What the turn's requests have added to the totals so far.
         self.charged = Decimal(0)
         self._limits = limits
         self._address = address
         self._visitor = visitor
         self._places = places
+        # The visitor's stored form for the day the turn began, for its log line.
+        self._stored = stored
         self._released = False
 
     def gate(self, pane: Pane) -> Settle:
@@ -235,7 +245,7 @@ class Admission:
             self.release()
             limits.log.turn(
                 started=started,
-                visitor=limits.ledger.visitor(self._address),
+                visitor=self._stored,
                 duration=time.monotonic() - began,
                 charged=self.charged,
                 panes=panes,

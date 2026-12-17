@@ -3,7 +3,8 @@
 Each pane's outcome is handed on as soon as that pane is done, so a slow pane holds up no
 other. A pane that fails stops alone, and says why in plain words. A pane that has stopped
 stays stopped for the rest of its conversation, because its conversation now lacks a reply the
-other panes have. The turn has a deadline, and every pane is done by it.
+other panes have. The turn has a deadline, and every pane is done by it. A turn ended from
+outside before a pane is done stops that pane, for the same reason.
 
 A reply that asks for tools has them called, one after another in the order the model gives
 them, and each result goes back to the model as a tool result. A pane makes at most the set
@@ -11,11 +12,16 @@ number of tool calls in one turn, and the call that would pass it stops the pane
 
 Before each model request, including the one that follows a tool call, the turn asks a spending
 gate whether the request may be sent. The gate answers with what to tell it once the request is
-over: the usage the provider reported, or None when it reported none."""
+over: the usage the provider reported, or None when it reported none.
+
+An error the turn does not expect, which is a fault in the host, stops only the pane it happens
+in. The pane says so, and the outcome names the error's type and where it was raised, without
+its text, which can hold what was sent."""
 
 from __future__ import annotations
 
 import asyncio
+import traceback
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 
@@ -34,6 +40,10 @@ TOOL_CALLS = "tool-calls"
 TOO_LARGE = "too-large"
 SPENDING = "spending"
 PROVIDER = "provider"
+FAULT = "fault"
+
+FAULT_REASON = "This pane stopped because of a fault in the service. The service's log records where it happened."
+CUT_OFF = "This pane's last answer was cut off before it was complete, when the page that asked for it stopped waiting."
 
 
 class Refused(Exception):
@@ -55,7 +65,8 @@ class Outcome:
     Notices are what else the pane says, such as a declared model that failed to load. `usage`
     holds what each request of the turn used, as the provider reported it, and `counted` the
     size of each of those requests by the host's count, in characters. `tool_uses` holds each
-    tool call the turn made, with what went back to the model."""
+    tool call the turn made, with what went back to the model. `fault` says where a fault in the
+    host stopped the pane."""
 
     index: int
     reply: Reply | None = None
@@ -65,6 +76,7 @@ class Outcome:
     usage: tuple[Usage, ...] = ()
     counted: tuple[int, ...] = ()
     tool_uses: tuple[ToolUse, ...] = ()
+    fault: str | None = None
 
 
 async def run(
@@ -147,6 +159,14 @@ async def _in_pane(
         return _stop(index, pane, str(error), SPENDING, notices, usage, counted, uses)
     except ProviderError as error:
         return _stop(index, pane, str(error), PROVIDER, notices, usage, counted, uses)
+    except asyncio.CancelledError:
+        # The turn was ended from outside before this pane was done, and the pane now lacks a
+        # reply the other panes may have.
+        pane.stopped = CUT_OFF
+        raise
+    except Exception as error:
+        # The last resort: a fault in the host ends this pane and no other.
+        return _stop(index, pane, FAULT_REASON, FAULT, notices, usage, counted, uses, fault=_fault(error))
     pane.add_reply(answer.reply)
     if answer.finish == "length":
         notices.append(f"The reply reached this pane's limit of {pane.reply_limit:,} tokens, and may be cut short.")
@@ -192,6 +212,7 @@ def _stop(
     usage: list[Usage],
     counted: list[int],
     uses: list[ToolUse],
+    fault: str | None = None,
 ) -> Outcome:
     pane.stopped = reason
     return Outcome(
@@ -202,4 +223,12 @@ def _stop(
         usage=tuple(usage),
         counted=tuple(counted),
         tool_uses=tuple(uses),
+        fault=fault,
     )
+
+
+def _fault(error: Exception) -> str:
+    """The type of an unexpected error and the place it was raised, but not its text."""
+    frames = traceback.extract_tb(error.__traceback__)
+    where = f" at {frames[-1].filename}:{frames[-1].lineno}" if frames else ""
+    return f"{type(error).__name__}{where}"

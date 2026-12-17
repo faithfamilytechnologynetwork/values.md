@@ -144,6 +144,13 @@ class Ledger:
     def __exit__(self, *exception: object) -> None:
         self.close()
 
+    def begin_today(self) -> None:
+        """Begins today if it has not begun, so that after midnight UTC the day before's key,
+        totals and counts are deleted now and not at the next request. The service calls this on
+        a timer."""
+        with self._transaction():
+            pass
+
     def visitor(self, address: str) -> str:
         """The stored form of a network address for today: a digest of the address with the
         day's key. One address has one stored form, however it is written."""

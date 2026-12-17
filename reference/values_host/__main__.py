@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-import typer
+import sys
 
-from values_host import collection
-from values_host.settings import Settings
+import typer
+import uvicorn
+
+from values_host import collection, web
+from values_host.ledger import Ledger, LedgerError
+from values_host.log import Log, quiet_libraries
+from values_host.provider import MissingKey, Provider, key_from_environment
+from values_host.settings import SettingError, Settings
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -29,6 +35,36 @@ def offers() -> None:
             typer.echo(f"{item.folder}: refused, breaks {', '.join(item.rules)}")
         else:
             typer.echo(f"{item.folder}: targets a later version of the standard, which this host cannot judge")
+
+
+@app.command()
+def serve() -> None:
+    """Run the service: the page and its requests, at HOST and PORT. It needs the provider's key
+    in TINKER_API_KEY, and a data directory for the day's totals."""
+    try:
+        settings = Settings.from_environment()
+        key = key_from_environment()
+        ledger = Ledger(settings)
+    except (SettingError, MissingKey, LedgerError) as error:
+        typer.echo(f"The service cannot start: {error}", err=True)
+        raise typer.Exit(1) from None
+    # Before anything is logged or served, the libraries that carry what a model or a tool sends
+    # are stopped from logging it.
+    quiet_libraries()
+    with ledger:
+        application = web.application(
+            settings, ledger=ledger, log=Log(sys.stdout), provider=Provider(key, settings.model_deadline)
+        )
+        # No access log, which would hold visitors' addresses, and the address is the
+        # connection's own unless CLIENT_ADDRESS_HEADER names a header to read it from.
+        uvicorn.run(
+            application,
+            host=settings.host,
+            port=settings.port,
+            access_log=False,
+            proxy_headers=False,
+            server_header=False,
+        )
 
 
 if __name__ == "__main__":

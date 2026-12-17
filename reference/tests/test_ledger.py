@@ -182,6 +182,22 @@ def test_the_day_before_s_key_and_stored_forms_are_not_left_in_the_ledger_s_file
     assert not any(form in written() for form in forms)
 
 
+def test_beginning_the_day_deletes_the_day_before_with_no_other_use(tmp_path, opened):
+    """The service's timer begins each day, so the day before's key and stored forms go at
+    midnight and not at the first request after it."""
+    now = clock(23, 59)
+    book = opened(_settings(tmp_path), now)
+    book.settle(book.reserve(ADDRESS, Decimal("0.01")), Usage(100, 0, 10))
+    (before,) = _rows(tmp_path)["day"]
+    book.begin_today()
+    assert _rows(tmp_path)["day"] == [before]
+    now.advance(minutes=2)
+    book.begin_today()
+    (after,) = _rows(tmp_path)["day"]
+    assert after[0] == "2026-12-17" and after[1] != before[1] and after[2] == "0"
+    assert _rows(tmp_path)["visitor"] == []
+
+
 def test_a_reservation_from_a_day_that_has_ended_changes_nothing_today(tmp_path, opened):
     now = clock(23, 59)
     book = opened(_settings(tmp_path), now)

@@ -222,3 +222,10 @@ def test_the_stand_in_that_does_not_answer_holds_the_request():
                     await _get(network, f"https://{SERVER_NAME}/mcp")
 
     asyncio.run(main())
+
+
+def test_a_name_lookup_fails_outside_the_live_tests():
+    """The backend's own lookup goes to the system's resolver, which the tests do not let reach
+    the network."""
+    with pytest.raises(OSError, match="a name lookup in a test that may not use the network"):
+        asyncio.run(netguard.system_lookup("mcp.ansari.chat", 443))

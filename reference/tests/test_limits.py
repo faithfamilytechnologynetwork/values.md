@@ -169,6 +169,16 @@ def test_a_conversation_idle_for_30_minutes_is_gone(service):
     assert s.limits.get("never-kept") is None
 
 
+def test_closing_every_conversation_drops_each_once(service):
+    s = service()
+    first = s.limits.open(ADDRESS, "first")
+    s.limits.open(OTHER, "second")
+    s.limits.close(first)
+    s.limits.close_all()
+    assert s.dropped == ["first", "second"]
+    assert s.limits.conversations == 0
+
+
 def test_a_turn_and_the_conversations_from_before_midnight_still_count_after_it(service):
     now = clock(23, 59)
     s = service(now)
@@ -193,13 +203,16 @@ def test_a_request_made_after_midnight_is_charged_to_the_visitor_s_new_day(servi
 
     panes[0].tools = standins.FixedTools(TOOLS, answer_after_midnight)
     model = StandInModel(in_order(_asking_at_a_cost(input=100, output=20), reply(input=200, output=20)))
+    before_midnight = s.ledger.visitor(ADDRESS)
     (outcome,) = asyncio.run(_turn(s, ADDRESS, panes, "Hello", model))
     assert outcome.reply is not None
     # The first request was charged to the day before, which is gone; the second to today.
     second = ledger.cost(Usage(200, 0, 20), s.settings)
     assert s.ledger.totals(ADDRESS) == Totals(second, second)
+    # The turn's line, timed when it began, has the stored form of the day it began in, so a
+    # stored form appears only in lines of its own day.
     (line,) = s.lines
-    assert line["visitor"] == s.ledger.visitor(ADDRESS)
+    assert line["visitor"] == before_midnight != s.ledger.visitor(ADDRESS)
 
 
 def test_a_visitor_at_their_limit_cannot_start_a_turn_and_another_visitor_is_unaffected(service):

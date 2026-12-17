@@ -9,7 +9,9 @@ dependencies = [
     "httpx2>=2.18.1",
     "mcp>=2.3.0",
     "mcp-types>=2.3.0",
+    "starlette>=1.10.0",
     "typer>=0.12",
+    "uvicorn>=0.58.0",
     "values-checker",
 ]
 
@@ -17,7 +19,6 @@ dependencies = [
 dev = [
     "pytest>=8",
     "pytest-socket>=0.7",
-    "uvicorn>=0.58.0",
 ]
 
 # The checker finds the standard's prompts and schemas beside itself in spec/, so it is
