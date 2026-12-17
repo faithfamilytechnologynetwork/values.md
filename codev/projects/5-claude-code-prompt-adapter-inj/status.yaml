@@ -5,17 +5,17 @@ phase: implement
 plan_phases:
   - id: phase_1
     title: Package reading and the wrapper at a session start
-    status: in_progress
+    status: complete
   - id: phase_2
     title: The reminder at a user message
-    status: pending
+    status: in_progress
   - id: phase_3
     title: Several value systems and the printed configuration
     status: pending
   - id: phase_4
     title: README and the live checks
     status: pending
-current_plan_phase: phase_1
+current_plan_phase: phase_2
 gates:
   spec-approval:
     status: approved
@@ -32,8 +32,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-16T21:40:49.527Z'
-updated_at: '2026-12-17T00:53:25.909Z'
+updated_at: '2026-12-17T00:54:32.824Z'
+context_refreshes:
+  - boundary: plan-phase:phase_2
+    offered_at: '2026-12-17T00:54:32.732Z'
