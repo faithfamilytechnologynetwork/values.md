@@ -1,5 +1,5 @@
-# Runs the standard's own checks on every pull request and on every push to main.
-# The same four commands are listed in spec/README.md.
+# Runs the standard's own checks, and the Claude Code adapter's tests, on every pull request
+# and on every push to main. The standard's four commands are listed in spec/README.md.
 name: checks
 
 on:
@@ -26,3 +26,7 @@ jobs:
         run: uv run --project spec/checker python -m values_checker consistency
       - name: check values/
         run: uv run --project spec/checker python -m values_checker check values/
+      - name: Install the Claude Code adapter's environment
+        run: uv sync --project claude-code-adapter --locked
+      - name: Claude Code adapter tests
+        run: uv run --project claude-code-adapter python -m claude_code_adapter test
