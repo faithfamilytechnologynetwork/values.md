@@ -43,6 +43,7 @@ class Package:
 class Refused:
     label: str  # the path: a package that is not valid is never named by its own text
     reason: str
+    rule_ids: list[str] = field(default_factory=list)  # for an invalid package, the rules it breaks
     failures: list[rules.Failure] = field(default_factory=list)
 
 
@@ -57,7 +58,7 @@ def read(path: str) -> Package | Refused:
     if report.outcome == rules.UNSUPPORTED_VERSION:
         return Refused(path, messages.unsupported(report.spec_version))
     if report.outcome == rules.INVALID:
-        return Refused(path, messages.breaks(report.rules), report.failures)
+        return Refused(path, messages.breaks_see_checker(report.rules), report.rules, report.failures)
     if report.outcome != rules.VALID:
         raise ValueError(f"the checker gave an outcome this adapter does not know: {report.outcome!r}")
     frontmatter = report.frontmatter

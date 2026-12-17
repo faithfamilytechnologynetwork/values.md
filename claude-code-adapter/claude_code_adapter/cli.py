@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from claude_code_adapter import hooks
+from claude_code_adapter import configuration, hooks
 
 app = typer.Typer(
     add_completion=False,
@@ -18,6 +18,9 @@ app = typer.Typer(
 )
 
 PackagePath = Annotated[str, typer.Argument(help="A package folder, or a VALUES.md file.", show_default=False)]
+PackagePaths = Annotated[
+    list[str], typer.Argument(help="Package folders or VALUES.md files, in activation order.", show_default=False)
+]
 
 
 def emit(result: dict | None) -> None:
@@ -30,6 +33,27 @@ def hook(package: PackagePath) -> None:
     """Run by Claude Code on SessionStart and UserPromptSubmit, with the hook input on standard
     input. Emits the package's wrapper or reminder when one is due, and nothing otherwise."""
     emit(hooks.hook(package, sys.stdin.buffer.read()))
+
+
+@app.command()
+def preamble(packages: PackagePaths) -> None:
+    """Run by Claude Code on SessionStart when two or more packages are installed, with the hook
+    input on standard input. Emits the preamble naming the packages in the order given."""
+    emit(hooks.preamble(packages, sys.stdin.buffer.read()))
+
+
+@app.command()
+def config(packages: PackagePaths) -> None:
+    """Check each package, show what it is on standard error, and print the hook configuration
+    for the list on standard output, to be put in a Claude Code settings file by hand. Installs
+    nothing. Exits 1, printing nothing on standard output, when it refuses a package."""
+    try:
+        found = configuration.read(packages)
+    except configuration.Refused as refusal:
+        typer.echo(str(refusal), err=True)
+        raise typer.Exit(1) from None
+    sys.stderr.write(configuration.details(found))
+    sys.stdout.write(json.dumps(configuration.settings(found), indent=2) + "\n")
 
 
 @app.command()

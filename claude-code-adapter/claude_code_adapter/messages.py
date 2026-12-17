@@ -57,7 +57,11 @@ def no_placement(name: str) -> str:
 
 
 def breaks(rule_ids: list[str]) -> str:
-    return f'it breaks {", ".join(rule_ids)}; run "{CHECKER_COMMAND}" on it from the checkout for the details'
+    return f'it breaks {", ".join(rule_ids)}'
+
+
+def breaks_see_checker(rule_ids: list[str]) -> str:
+    return f'{breaks(rule_ids)}; run "{CHECKER_COMMAND}" on it from the checkout for the details'
 
 
 def unsupported(version: str) -> str:
@@ -70,3 +74,24 @@ def not_judged(reason: str) -> str:
 
 def over_cap(text: str, units: int) -> str:
     return f"its {text} is {units:,} UTF-16 code units, over Claude Code's cap of {CAP:,}"
+
+
+# The preamble is not a package, so its messages name it in words, without the quotes that
+# mark a package's name or path.
+
+
+def preamble_refusal(reason: str) -> str:
+    return f"values.md: the preamble was not placed: {reason}."
+
+
+def refused_in_list(label: str) -> str:
+    """The first package in the list that was refused. Its own hook says why."""
+    return f'"{label}" was not placed'
+
+
+def same_name(name: str) -> str:
+    return f'two of its packages are named "{name}"'
+
+
+def preamble_over_cap(units: int) -> str:
+    return f"it is {units:,} UTF-16 code units, over Claude Code's cap of {CAP:,}"

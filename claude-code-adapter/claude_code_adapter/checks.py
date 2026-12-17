@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -25,7 +26,7 @@ from pathlib import Path
 
 from values_checker import fixtures, render, rules
 
-from claude_code_adapter import hooks, messages, transcript
+from claude_code_adapter import configuration, hooks, messages, transcript
 
 ADAPTER_DIR = Path(__file__).resolve().parents[1]
 FIXTURES_DIR = rules.SPEC_DIR / "fixtures"
@@ -34,6 +35,10 @@ PACKAGES = [entry for entry in MANIFEST if entry["scope"] in ("file", "folder")]
 SMALLEST = FIXTURES_DIR / "valid" / "smallest" / "VALUES.md"
 SMALLEST_WRAPPER = (FIXTURES_DIR / "valid" / "smallest" / "expected" / "wrapper.txt").read_bytes().decode("utf-8")
 SMALLEST_NAME = "sample"
+TWO_PACKAGES = FIXTURES_DIR / "collections" / "two-packages"
+FIRST, SECOND = (TWO_PACKAGES / "values" / name for name in ("first-sample", "second-sample"))
+TWO_PREAMBLE = (TWO_PACKAGES / fixtures.EXPECTED / "preamble.txt").read_bytes().decode("utf-8")
+SEVERAL_RULES = FIXTURES_DIR / "invalid" / "several-rules" / "VALUES.md"
 
 CHECKER_COMMAND = "uv run --project spec/checker python -m values_checker check"
 
@@ -357,6 +362,7 @@ def check_bad_hook_input() -> list[str]:
     problems = []
     for case, raw in cases.items():
         problems += failed_as_a_failure(case, run_module(["hook", str(SMALLEST)], raw), "BadInput")
+        problems += failed_as_a_failure(f"preamble, {case}", run_module(["preamble", str(FIRST), str(SECOND)], raw), "BadInput")
     return problems
 
 
@@ -431,16 +437,21 @@ def check_size_cap() -> list[str]:
     every_rule = sorted({code.split(":")[0] for code in rules.DETAIL_CODES}, key=lambda rule: int(rule[1:]))
     longest = {
         "notice": messages.notice(name, steward, "organization", path),
-        "refusal, rules": messages.refusal(path, messages.breaks(every_rule)),
+        "refusal, rules": messages.refusal(path, messages.breaks_see_checker(every_rule)),
         "refusal, version": messages.refusal(path, messages.unsupported("1" * 64 + ".0")),
         "refusal, not judged": messages.refusal(
             path, messages.not_judged(f"{path}/.mcp.json is nested too deeply for this checker to read")
         ),
         "refusal, no path": messages.refusal(path, messages.PATH_MISSING),
-        "refusal, over the cap": messages.refusal(name, messages.over_cap("preamble", 99_999_999)),
+        "refusal, over the cap": messages.refusal(name, messages.over_cap("wrapper", 99_999_999)),
         "unknown source": messages.refusal(name, messages.UNKNOWN_SOURCE),
         "event not handled": messages.refusal(name, messages.UNHANDLED_EVENT),
         "no placement": messages.no_placement(name),
+        "preamble, a package not placed": messages.preamble_refusal(messages.refused_in_list(path)),
+        "preamble, two names": messages.preamble_refusal(messages.same_name(name)),
+        "preamble, over the cap": messages.preamble_refusal(messages.preamble_over_cap(99_999_999)),
+        "preamble, unknown source": messages.preamble_refusal(messages.UNKNOWN_SOURCE),
+        "preamble, event not handled": messages.preamble_refusal(messages.UNHANDLED_EVENT),
     }
     for kind, message in longest.items():
         if units(message) > 10_000:
@@ -596,6 +607,7 @@ def check_what_is_counted() -> list[str]:
         ),
         "another package's wrapper": (hook_output(START, other), len(other)),
         "another hook's strings": (hook_output(PROMPT, "abc", "de"), 5),
+        "the preamble": (hook_output(START, TWO_PREAMBLE), len(TWO_PREAMBLE)),
         "characters outside the Basic Multilingual Plane, one each": (user("\U0001f600" * 100), 100),
     }
     image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "x" * 5_000}}
@@ -794,6 +806,307 @@ def check_bad_prompt_input() -> list[str]:
     return problems
 
 
+# Several value systems, and the printed configuration.
+
+PREAMBLE_REFUSED = "values.md: the preamble was not placed: "
+
+
+def preambled(label: str, result: dict | None, preamble: str) -> list[str]:
+    """The answer holds exactly the preamble, for SessionStart, and tells the user nothing."""
+    if result != {"hookSpecificOutput": {"hookEventName": START, "additionalContext": preamble}}:
+        return [f"{label}: expected the preamble, got {json.dumps(result)[:300]}"]
+    return []
+
+
+def naming(names: list[str]) -> str:
+    """The expected preamble for these names, made from the fixture's, which names two."""
+    return TWO_PREAMBLE.replace("first-sample, second-sample", ", ".join(names))
+
+
+def check_preamble() -> list[str]:
+    """The preamble names the packages in the order given, on the wrapper's rule, recognised by
+    a hook output string that begins with its opening tag and a line feed, whatever it names."""
+    paths = [str(FIRST), str(SECOND)]
+    problems = []
+    if not TWO_PREAMBLE.startswith(hooks.PREAMBLE_OPENING) or naming(["second-sample", "first-sample"]) == TWO_PREAMBLE:
+        problems.append("the expected preamble does not begin with the opening searched for, or does not name the two")
+    other = naming(["third-sample", "fourth-sample"])
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        none = directory / "none.jsonl"
+        for source in hooks.PLACED_ALWAYS:
+            problems += preambled(source, hooks.preamble(paths, session_start(source, none)), TWO_PREAMBLE)
+        result = hooks.preamble(paths[::-1], session_start("startup", none))
+        problems += preambled("the other order", result, naming(["second-sample", "first-sample"]))
+
+        cases = {
+            "no preamble": ([user("hello")], True),
+            "the preamble after the boundary": (
+                [hook_output(START, TWO_PREAMBLE), user("a"), boundary(), user("summary"), hook_output(START, TWO_PREAMBLE)],
+                False,
+            ),
+            "the preamble and no boundary": ([hook_output(START, TWO_PREAMBLE), user("a")], False),
+            "a preamble naming other packages": ([hook_output(START, other), user("a")], False),
+            "the preamble only before the boundary": ([hook_output(START, TWO_PREAMBLE), user("a"), boundary(), user("s")], True),
+            "the preamble only in a tool result": ([user("read it"), tool_result(TWO_PREAMBLE)], True),
+            "the preamble only in a subagent's entry": ([hook_output(START, TWO_PREAMBLE, sidechain=True), user("a")], True),
+            "the opening tag without its line feed": ([hook_output(START, "<value-systems> and more"), user("a")], True),
+        }
+        for case, (entries, emits) in cases.items():
+            path = write_transcript(directory, entries)
+            for source in hooks.PLACED_IF_ABSENT:
+                result = hooks.preamble(paths, session_start(source, path))
+                label = f"{source}, {case}"
+                problems += preambled(label, result, TWO_PREAMBLE) if emits else nothing(label, result)
+
+        told = {
+            "a user message": (user_prompt(none), messages.UNHANDLED_EVENT),
+            "source sideways": (session_start("sideways", none), messages.UNKNOWN_SOURCE),
+        }
+        for case, (raw, reason) in told.items():
+            problems += told_only(case, hooks.preamble(paths, raw), f"{PREAMBLE_REFUSED}{reason}.")
+    return problems
+
+
+def check_preamble_refusals() -> list[str]:
+    """Packages with 64-character names, as many as it takes for the rendered preamble to pass
+    10,000 UTF-16 units, are refused as over the cap, and one fewer is placed. A list holding a
+    package that is refused, or two packages with one name, is refused."""
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        none = directory / "none.jsonl"
+        names: list[str] = []
+        while not names or units(render.preamble(names)) <= 10_000:
+            names.append(f"p{len(names):03d}-" + "n" * 59)
+        if len(names[0]) != 64:
+            problems.append(f"the names built are {len(names[0])} characters long, not 64")
+        paths = [str(write_package(directory / name, name, "Be kind.")) for name in names]
+        over = units(render.preamble(names))
+        result = hooks.preamble(paths, session_start("startup", none))
+        reason = f"it is {over:,} UTF-16 code units, over Claude Code's cap of 10,000"
+        problems += told_only(f"{len(names)} packages", result, f"{PREAMBLE_REFUSED}{reason}.")
+        fewer = hooks.preamble(paths[:-1], session_start("startup", none))
+        problems += preambled(f"{len(names) - 1} packages", fewer, naming(names[:-1]))
+
+        missing = str(directory / "nowhere")
+        refused = {
+            "a list holding an invalid package": ([str(FIRST), str(SEVERAL_RULES)], f'"{SEVERAL_RULES}" was not placed'),
+            "a list holding a missing path": ([missing, str(FIRST)], f'"{missing}" was not placed'),
+            "two refused: the first is named": (
+                [str(FIRST), str(SEVERAL_RULES), missing],
+                f'"{SEVERAL_RULES}" was not placed',
+            ),
+            "two packages with one name": ([str(FIRST), str(SECOND), str(FIRST)], 'two of its packages are named "first-sample"'),
+        }
+        for case, (given, reason) in refused.items():
+            for raw in (session_start("startup", none), user_prompt(none)):
+                result = hooks.preamble(given, raw)
+                problems += told_only(f"{case}, {json.loads(raw)['hook_event_name']}", result, f"{PREAMBLE_REFUSED}{reason}.")
+    return problems
+
+
+def configured_command(kind: str, paths: list[str]) -> str:
+    """The command `config` is expected to print, spelled out here."""
+    return (
+        f"uv run --no-sync --offline --project {shlex.quote(str(ADAPTER_DIR))} python -B -P -m claude_code_adapter "
+        f"{kind} {' '.join(shlex.quote(path) for path in paths)}"
+    )
+
+
+def shaped(label: str, printed: dict, paths: list[str]) -> list[str]:
+    """Exactly the configuration expected for the packages, in order, and nothing else in it."""
+    hook_entries = [{"type": "command", "command": configured_command("hook", [path]), "timeout": 30} for path in paths]
+    preamble = [{"type": "command", "command": configured_command("preamble", paths), "timeout": 30}]
+    expected = {
+        "hooks": {
+            "SessionStart": [{"hooks": [*(preamble if len(paths) > 1 else []), *hook_entries]}],
+            "UserPromptSubmit": [{"hooks": hook_entries}],
+        }
+    }
+    if printed != expected:
+        return [f"{label}: the configuration is {json.dumps(printed)[:600]}"]
+    return []
+
+
+def check_config_shape() -> list[str]:
+    """One package gives one entry on each event and no preamble; three give the preamble
+    first and then the three in order. No matcher, a timeout of 30 everywhere, nothing on
+    standard output but the JSON, and each package's details on standard error."""
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        tuned = write_package(
+            directory / "tuned",
+            "tuned",
+            "Be kind.",
+            extra="version: 2.0.0\nmodels:\n  - provider: some-provider\n    base: some/base\n    adapter: some://adapter\n",
+        )
+        every_field = FIXTURES_DIR / "valid" / "every-field" / "VALUES.md"
+        three = [str(every_field), str(FIRST), str(tuned)]
+        cases = {  # the arguments, and the absolute paths expected
+            "one package": ([str(SMALLEST)], [str(SMALLEST)]),
+            "three packages": (three, three),
+            "a relative path": (["valid/smallest/VALUES.md"], [str(SMALLEST)]),
+        }
+        for case, (given, paths) in cases.items():
+            done = run_module(["config", *given], b"", cwd=FIXTURES_DIR)
+            if done.returncode != 0:
+                problems.append(f"{case}: exit code {done.returncode}, standard error {done.stderr[-300:]!r}")
+                continue
+            try:
+                printed = json.loads(done.stdout)
+            except ValueError as error:
+                problems.append(f"{case}: standard output is not JSON alone ({error}): {done.stdout[:300]!r}")
+                continue
+            problems += shaped(case, printed, paths)
+            shown = done.stderr.decode("utf-8")
+            for number, path in enumerate(paths, start=1):
+                frontmatter = rules.check_file(Path(path) / "VALUES.md" if Path(path).is_dir() else Path(path)).frontmatter
+                steward = frontmatter["steward"]
+                models = [
+                    f"provider {model['provider']}, base {model['base']}, prompt {model.get('prompt', 'required')}"
+                    for model in frontmatter.get("models", [])
+                ]
+                expected = [
+                    f"{number}. {frontmatter['name']}\n",
+                    f"   description: {frontmatter['description']}\n",
+                    f"   version: {frontmatter.get('version', 'none')}\n",
+                    f"   steward: {steward['name']} ({steward['claim']})" + (f", {steward['url']}\n" if "url" in steward else "\n"),
+                    f"   path: {path}\n",
+                    f"   models: {'; '.join(models) or 'none'}\n",
+                ]
+                for line in expected:
+                    if line not in shown:
+                        problems.append(f"{case}: standard error does not show {line!r}")
+            if case == "three packages" and "prompt required" not in shown:
+                problems.append("tuned's model, which has no prompt field, is not shown with the default, required")
+    return problems
+
+
+def check_config_refusals() -> list[str]:
+    """Each refusal exits 1 with its reason on standard error and nothing on standard output.
+    The paths holding a line break are real packages, so the line break is the only reason."""
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        feed, carriage = directory / "line\nfeed", directory / "carriage\rreturn"
+        for where in (feed, carriage):
+            shutil.copytree(SMALLEST.parent, where, ignore=shutil.ignore_patterns(fixtures.EXPECTED))
+        longest = "/" + "p" * 4095
+        later = FIXTURES_DIR / "unsupported" / "later-minor-version" / "VALUES.md"
+        details = "".join(f"\n  {failure.code}: {failure.message}" for failure in rules.check_file(SEVERAL_RULES).failures)
+        refused = {
+            "an invalid package": ([str(SEVERAL_RULES)], f'"{SEVERAL_RULES}": it breaks V3, V5, V6{details}'),
+            "two packages with one name": (
+                [str(FIRST), str(SECOND), str(FIRST)],
+                f'"{FIRST}": its name, "first-sample", is the name of "{FIRST}" given before it',
+            ),
+            "a path with a line feed": ([str(FIRST), str(feed)], f"{json.dumps(str(feed))}: it holds a line feed or a carriage return"),
+            "a path with a carriage return": ([str(carriage)], f"{json.dumps(str(carriage))}: it holds a line feed or a carriage return"),
+            "a path of 4,097 characters": (
+                [longest + "p"],
+                f'"{longest}p": it is 4,097 characters long, and the longest it can be is 4,096',
+            ),
+            "a path of 4,096 characters, which does not exist": ([longest], f'"{longest}": the path does not exist'),
+            "a path that does not exist": ([str(FIRST), str(directory / "nowhere")], f'"{directory / "nowhere"}": the path does not exist'),
+            "an unsupported version": ([str(later)], f'"{later}": it targets version 0.2 of the standard, and this adapter implements 0.1'),
+        }
+        for case, (given, reason) in refused.items():
+            done = run_module(["config", *given], b"")
+            if done.returncode != 1 or done.stdout:
+                problems.append(f"{case}: exit code {done.returncode}, standard output {done.stdout[:200]!r}")
+            expected = f"values.md: config refuses {reason}.\n"
+            if done.stderr.decode("utf-8") != expected:
+                problems.append(f"{case}: standard error is {done.stderr[:600]!r}, expected {expected[:600]!r}")
+    return problems
+
+
+AWKWARD = {  # strings a shell would split, expand or take for an option, unless quoted
+    "a space": "two words",
+    "a single quote": "it's",
+    "a double quote": 'say "so"',
+    "a dollar sign": "$HOME and ${PATH}",
+    "a backtick": "`id`",
+    "a semicolon": "a; touch stray",
+    "a leading hyphen": "-n",
+    "non-ASCII letters": "مثال café 例",
+    "a backslash": "back\\slash",
+}
+
+
+def check_quoting() -> list[str]:
+    """The printed command, run by a POSIX shell, gives the adapter's directory and each string
+    back exactly, each as one argument."""
+    words = list(AWKWARD.values())
+    printed = configuration.command("hook", words)
+    done = subprocess.run(["sh", "-c", f'printf "%s\\0" {printed}'], capture_output=True)
+    arguments = done.stdout.split(b"\0")[:-1]
+    expected = [
+        *(part.encode() for part in ("uv", "run", "--no-sync", "--offline", "--project", str(ADAPTER_DIR))),
+        *(part.encode() for part in ("python", "-B", "-P", "-m", "claude_code_adapter", "hook")),
+        *(word.encode("utf-8") for word in words),
+    ]
+    if done.returncode != 0 or arguments != expected:
+        return [f"the shell gave back {arguments!r}, expected {expected!r}"]
+    return []
+
+
+def check_config_commands_run() -> list[str]:
+    """Copies of a valid fixture in directories named with each awkward string: each printed
+    SessionStart command, run through `sh -c` with a startup input, emits the fixture's
+    wrapper, and the preamble command names the two packages it is given. One run is from a
+    working directory set up as a user's own project, which the command must not use."""
+    if shutil.which("uv") is None:
+        return ["uv is not on PATH, so the printed commands cannot be tried"]
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        none = directory / "none.jsonl"
+        work = directory / "work"
+        work.mkdir()
+
+        def ran(label: str, command: str, cwd: Path, env: dict | None = None) -> dict | None:
+            done = subprocess.run(
+                ["sh", "-c", command], input=session_start("startup", none), capture_output=True, cwd=cwd, env=env
+            )
+            if done.returncode != 0:
+                problems.append(f"{label}: exit code {done.returncode}, standard error {done.stderr[-300:]!r}")
+                return None
+            return json.loads(done.stdout)
+
+        for case, word in AWKWARD.items():
+            home = directory / word / "package"
+            shutil.copytree(SMALLEST.parent, home, ignore=shutil.ignore_patterns(fixtures.EXPECTED))
+            message = notice(SMALLEST_NAME, "Sample Steward", "individual", str(home))
+            [found] = configuration.read([str(home)])
+            command = configuration.settings([found])["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+            problems += placed_wrapper(case, ran(case, command, work), SMALLEST_WRAPPER.encode(), message)
+
+        pair = [directory / AWKWARD["a semicolon"] / "first", directory / AWKWARD["a dollar sign"] / "second"]
+        for source, copy in zip((FIRST, SECOND), pair):
+            shutil.copytree(source, copy)
+        command = configuration.settings(configuration.read([str(copy) for copy in pair]))["hooks"]["SessionStart"][0]
+        problems += preambled("the preamble", ran("the preamble", command["hooks"][0]["command"], work), TWO_PREAMBLE)
+
+        # A user's own project: its pyproject.toml, .python-version and environment would
+        # break the run if uv used them, and its json.py would if Python imported from it.
+        project = directory / "users-project"
+        project.mkdir()
+        (project / "pyproject.toml").write_text('[project]\nname = "users-project"\nversion = "0"\nrequires-python = ">=3.99"\n')
+        (project / ".python-version").write_text("3.99\n")
+        (project / "json.py").write_text('raise SystemExit("json.py in the working directory was imported")\n')
+        other_environment = directory / "other-environment"
+        other_environment.mkdir()
+        (other_environment / "pyvenv.cfg").write_text("home = /nowhere\n")
+        env = {**os.environ, "VIRTUAL_ENV": str(other_environment)}
+        message = notice(SMALLEST_NAME, "Sample Steward", "individual", str(SMALLEST))
+        command = configuration.settings(configuration.read([str(SMALLEST)]))["hooks"]["SessionStart"][0]["hooks"][0]
+        result = ran("from a user's project", command["command"], project, env)
+        problems += placed_wrapper("from a user's project", result, SMALLEST_WRAPPER.encode(), message)
+    return problems
+
+
 def snapshot(directory: Path) -> dict[str, bytes | None]:
     """Every file and folder below the directory, with each file's bytes."""
     found: dict[str, bytes | None] = {}
@@ -807,29 +1120,31 @@ def snapshot(directory: Path) -> dict[str, bytes | None]:
 
 
 def check_hook_writes_nothing() -> list[str]:
-    uv = shutil.which("uv")
-    if uv is None:
+    """`hook` and `preamble`, run by the commands `config` prints, through a shell, leave the
+    working directory, the transcript's directory and each package's directory unchanged."""
+    if shutil.which("uv") is None:
         return ["uv is not on PATH, so the command Claude Code runs cannot be tried"]
     problems = []
     with tempfile.TemporaryDirectory() as scratch:
-        work, talk, home = (Path(scratch) / part for part in ("work", "transcript", "package"))
+        work, talk, home, other = (Path(scratch) / part for part in ("work", "transcript", "package", "other"))
         work.mkdir()
         talk.mkdir()
         shutil.copytree(SMALLEST.parent, home, ignore=shutil.ignore_patterns(fixtures.EXPECTED))
+        shutil.copytree(FIRST, other)
         transcript_path = write_transcript(talk, [user("hello")])
         due = write_transcript(talk, [hook_output(START, SMALLEST_WRAPPER), user("x" * 20_000)], name="due.jsonl")
+        hook = configuration.command("hook", [str(home)])
+        preamble = configuration.command("preamble", [str(home), str(other)])
         runs = {
-            "startup": session_start("startup", transcript_path),
-            "resume": session_start("resume", transcript_path),
-            "a user message": user_prompt(due),
+            "startup": (hook, session_start("startup", transcript_path)),
+            "resume": (hook, session_start("resume", transcript_path)),
+            "a user message": (hook, user_prompt(due)),
+            "the preamble at a startup": (preamble, session_start("startup", transcript_path)),
+            "the preamble at a resume": (preamble, session_start("resume", transcript_path)),
         }
-        before = {folder: snapshot(folder) for folder in (work, talk, home)}
-        for label, raw in runs.items():
-            done = subprocess.run(
-                [uv, "run", "--no-sync", "--offline", "--project", str(ADAPTER_DIR), "python", "-B", "-m",
-                 "claude_code_adapter", "hook", str(home)],
-                input=raw, capture_output=True, cwd=work,
-            )  # fmt: skip
+        before = {folder: snapshot(folder) for folder in (work, talk, home, other)}
+        for label, (command, raw) in runs.items():
+            done = subprocess.run(["sh", "-c", command], input=raw, capture_output=True, cwd=work)
             if done.returncode != 0 or b'"additionalContext"' not in done.stdout:
                 problems.append(f"{label}: exit code {done.returncode}, standard error {done.stderr[-300:]!r}")
         for folder, contents in before.items():
@@ -857,6 +1172,12 @@ CHECKS: list[Callable[[], list[str]]] = [
     check_reminder_without_prompt,
     check_reminder_reading_failures,
     check_bad_prompt_input,
+    check_preamble,
+    check_preamble_refusals,
+    check_config_shape,
+    check_config_refusals,
+    check_quoting,
+    check_config_commands_run,
     check_hook_writes_nothing,
 ]
 
