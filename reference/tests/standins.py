@@ -279,6 +279,23 @@ def _mcp_app(kind: str, calls: list[dict]):
     return server.streamable_http_app(transport_security=security)
 
 
+def network_for(*servers: ToolServer) -> Network:
+    """A network on which the stand-in server's name leads to the first server given."""
+    return Network({SERVER_NAME: [[PUBLIC_V4]]}, servers={PUBLIC_V4: servers[0].path} if servers else {})
+
+
+def asking(*calls: tuple[str, str]) -> Step:
+    """A reply that asks for these tool calls, each a name and its arguments."""
+    return reply(
+        None,
+        tool_calls=[
+            {"id": f"call-{number}", "type": "function", "function": {"name": name, "arguments": arguments}}
+            for number, (name, arguments) in enumerate(calls, start=1)
+        ],
+        finish="tool_calls",
+    )
+
+
 def redirecting(location: str):
     """A server that answers every request with a redirect to `location`."""
 
@@ -335,6 +352,21 @@ async def tool_server(kind: str = "http", app=None) -> AsyncIterator[ToolServer]
             server.should_exit = True
             server.force_exit = True
             await task
+
+
+class Uncounted:
+    """A daily count of tool calls with no limit, for tests of tools and not of their count. It
+    keeps the address of each server a call was counted for."""
+
+    def __init__(self) -> None:
+        self.taken: list[str] = []
+
+    def take_tool_call(self, server: str) -> bool:
+        self.taken.append(server)
+        return True
+
+    def tool_calls_spent(self, server: str) -> bool:
+        return False
 
 
 class FixedTools:

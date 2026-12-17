@@ -26,6 +26,15 @@ from values_host.settings import Settings
 Settle = Callable[[Usage | None], None]
 Gate = Callable[[Pane], Settle]
 
+# Why a pane stopped, in a word, for the log. The reason the pane shows can hold the provider's
+# own words, and the log keeps none of those.
+STOPPED_BEFORE = "stopped-before"
+DEADLINE = "deadline"
+TOOL_CALLS = "tool-calls"
+TOO_LARGE = "too-large"
+SPENDING = "spending"
+PROVIDER = "provider"
+
 
 class Refused(Exception):
     """The spending gate does not let a request be sent. Its text says why, for the pane."""
@@ -42,14 +51,15 @@ def _settled(usage: Usage | None) -> None:
 
 @dataclass(frozen=True)
 class Outcome:
-    """How a turn ended in one pane: with a reply, or stopped with the reason. Notices are what
-    else the pane says, such as a declared model that failed to load. `usage` holds what each
-    request of the turn used, as the provider reported it, and `tool_uses` each tool call the
-    turn made, with what went back to the model."""
+    """How a turn ended in one pane: with a reply, or stopped with the reason and its cause.
+    Notices are what else the pane says, such as a declared model that failed to load. `usage`
+    holds what each request of the turn used, as the provider reported it, and `tool_uses` each
+    tool call the turn made, with what went back to the model."""
 
     index: int
     reply: Reply | None = None
     stopped: str | None = None
+    cause: str | None = None
     notices: tuple[str, ...] = ()
     usage: tuple[Usage, ...] = ()
     tool_uses: tuple[ToolUse, ...] = ()
@@ -91,7 +101,7 @@ async def _in_pane(
 ) -> Outcome:
     pane = panes[index]
     if pane.stopped is not None:
-        return Outcome(index, stopped=pane.stopped)
+        return Outcome(index, stopped=pane.stopped, cause=STOPPED_BEFORE)
     pane.add_user_message(text)
     notices: list[str] = []
     usage: list[Usage] = []
@@ -120,15 +130,19 @@ async def _in_pane(
                             f"The model asked for more than {settings.tool_calls_per_turn} tool calls, "
                             "the most a pane may make in one turn."
                         )
-                        return _stop(index, pane, reason, notices, usage, uses)
+                        return _stop(index, pane, reason, TOOL_CALLS, notices, usage, uses)
                     use = await _call(pane, call)
                     uses.append(use)
                     pane.add_tool_result(call.id, use.result)
     except TimeoutError:
         reason = f"This turn reached its limit of {settings.turn_deadline:g} seconds before this pane finished."
-        return _stop(index, pane, reason, notices, usage, uses)
-    except (TooLarge, Refused, ProviderError) as error:
-        return _stop(index, pane, str(error), notices, usage, uses)
+        return _stop(index, pane, reason, DEADLINE, notices, usage, uses)
+    except TooLarge as error:
+        return _stop(index, pane, str(error), TOO_LARGE, notices, usage, uses)
+    except Refused as error:
+        return _stop(index, pane, str(error), SPENDING, notices, usage, uses)
+    except ProviderError as error:
+        return _stop(index, pane, str(error), PROVIDER, notices, usage, uses)
     pane.add_reply(answer.reply)
     if answer.finish == "length":
         notices.append(f"The reply reached this pane's limit of {pane.reply_limit:,} tokens, and may be cut short.")
@@ -158,7 +172,9 @@ async def _request(pane: Pane, provider: Provider, gate: Gate) -> Answer:
 
 
 def _stop(
-    index: int, pane: Pane, reason: str, notices: list[str], usage: list[Usage], uses: list[ToolUse]
+    index: int, pane: Pane, reason: str, cause: str, notices: list[str], usage: list[Usage], uses: list[ToolUse]
 ) -> Outcome:
     pane.stopped = reason
-    return Outcome(index, stopped=reason, notices=tuple(notices), usage=tuple(usage), tool_uses=tuple(uses))
+    return Outcome(
+        index, stopped=reason, cause=cause, notices=tuple(notices), usage=tuple(usage), tool_uses=tuple(uses)
+    )

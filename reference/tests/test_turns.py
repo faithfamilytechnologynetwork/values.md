@@ -106,6 +106,7 @@ def test_one_message_reaches_every_pane_at_once_and_each_keeps_its_own_conversat
         answered = panes[outcome.index]
         assert outcome.reply.content == f"Answer to {answered.system_prompt}"
         assert outcome.stopped is None
+        assert outcome.cause is None
         assert answered.messages[-1] == {"role": "assistant", "content": outcome.reply.content}
     # Exactly what each model was sent is kept, as the stand-in received it.
     assert sorted(map(str, (received.body for received in model.received))) == sorted(
@@ -140,6 +141,7 @@ def test_a_pane_that_fails_stops_alone_and_stays_stopped():
     model = StandInModel(lambda body: refusal(500, "Internal error") if _system(body) == failing else reply())
     outcomes = {outcome.index: outcome for outcome in _run(panes, "First", model)}
     assert outcomes[2].stopped == "The model's provider refused the request (HTTP 500): Internal error"
+    assert outcomes[2].cause == turn.PROVIDER
     assert outcomes[2].reply is None
     assert panes[2].stopped == outcomes[2].stopped
     assert all(outcomes[index].reply.content == "An answer." for index in (0, 1, 3))
@@ -147,6 +149,7 @@ def test_a_pane_that_fails_stops_alone_and_stays_stopped():
     model.received.clear()
     outcomes = {outcome.index: outcome for outcome in _run(panes, "Second", model)}
     assert outcomes[2].stopped == "The model's provider refused the request (HTTP 500): Internal error"
+    assert outcomes[2].cause == turn.STOPPED_BEFORE
     assert failing not in [_system(received.body) for received in model.received]
     assert len(model.received) == 3
     assert [message["content"] for message in panes[2].messages] == ["First"]
@@ -183,6 +186,7 @@ def test_a_turn_that_reaches_its_deadline_stops_the_panes_still_working_and_the_
     assert panes[0].messages[-1] == {"role": "assistant", "content": "Done"}
     for index in (1, 2):
         assert outcomes[index].stopped == "This turn reached its limit of 0.3 seconds before this pane finished."
+        assert outcomes[index].cause == turn.DEADLINE
         assert panes[index].stopped == outcomes[index].stopped
     assert len(model.cancelled) == 2
 
@@ -260,6 +264,7 @@ def test_a_request_that_would_not_fit_is_not_sent_and_the_gate_is_not_asked():
     assert outcome.stopped == (
         "The conversation has reached this pane's limit of 2,000 tokens, with room for a reply of 1,000."
     )
+    assert outcome.cause == turn.TOO_LARGE
     assert (model.received, gate.asked, panes[0].last_request) == ([], [], None)
 
 
@@ -293,6 +298,7 @@ def test_a_request_the_gate_refuses_is_not_sent_and_the_pane_says_why():
     gate = _Gate(refuse="You have used today's allowance.")
     outcomes = _run(panes, "Hello", model, gate=gate)
     assert [outcome.stopped for outcome in outcomes] == ["You have used today's allowance."] * 2
+    assert [outcome.cause for outcome in outcomes] == [turn.SPENDING] * 2
     assert model.received == []
     assert gate.settled == []
 
@@ -380,6 +386,7 @@ def test_the_ninth_tool_call_in_a_turn_stops_the_pane_whether_asked_at_once_or_o
         assert len(tools.calls) == 8
         assert len(outcome.tool_uses) == 8
         assert outcome.stopped == "The model asked for more than 8 tool calls, the most a pane may make in one turn."
+        assert outcome.cause == turn.TOOL_CALLS
         assert panes[0].stopped == outcome.stopped
 
 

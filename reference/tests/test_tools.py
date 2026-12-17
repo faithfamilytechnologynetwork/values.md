@@ -7,18 +7,19 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-from pathlib import Path
 
 import mcp_types
 import pytest
-from conftest import COLLECTION, STEWARD, write_package
+from conftest import COLLECTION, STEWARD, tool_package, write_package
 from standins import (
     PRIVATE_V4,
     PUBLIC_V4,
     SERVER_NAME,
     Network,
     StandInModel,
+    asking,
     in_order,
+    network_for,
     not_answering,
     redirecting,
     reply,
@@ -36,36 +37,13 @@ QUICK = Settings(model_deadline=5, turn_deadline=10, tool_connect_deadline=5, to
 STAND_IN_TOOLS = ["look_up", "wait", "capabilities", "picture", "fail"]
 
 
-def _package(directory: Path, servers: dict, name: str = "a-tool-package") -> collection.Package:
-    folder = write_package(directory, name, STEWARD, "Use the tool for specifics.\n")
-    (folder / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
-    listing = {item.folder: item for item in collection.read(Settings(collection=directory))}[name]
-    assert listing.package is not None, listing.rules
-    return listing.package
-
-
-def _network(*servers: standins.ToolServer) -> Network:
-    return Network({SERVER_NAME: [[PUBLIC_V4]]}, servers={PUBLIC_V4: servers[0].path} if servers else {})
-
-
-def _asking(*calls: tuple[str, str]) -> standins.Step:
-    return reply(
-        None,
-        tool_calls=[
-            {"id": f"call-{number}", "type": "function", "function": {"name": name, "arguments": arguments}}
-            for number, (name, arguments) in enumerate(calls, start=1)
-        ],
-        finish="tool_calls",
-    )
-
-
 async def _turn(panes: list[Pane], text: str, model: StandInModel, settings: Settings = QUICK) -> list[Outcome]:
     async with standins.provider(model, settings) as client:
         return [outcome async for outcome in turn.run(panes, text, provider=client, settings=settings)]
 
 
 def test_the_declared_servers_are_read_in_order_and_a_remote_server_with_no_type_is_http(tmp_path):
-    package = _package(
+    package = tool_package(
         tmp_path,
         {
             "first": {"url": "https://one.example/mcp"},
@@ -89,9 +67,9 @@ def test_the_islam_example_declares_ansari():
 def test_a_server_of_each_type_is_connected_and_its_tools_offered(tmp_path, kind, declared):
     async def main():
         async with tool_server(kind) as server:
-            network = _network(server)
-            package = _package(tmp_path, {"stand-in": {**declared, "url": server.url}})
-            toolbox = await tools.connect(package, QUICK, network.backend())
+            network = network_for(server)
+            package = tool_package(tmp_path, {"stand-in": {**declared, "url": server.url}})
+            toolbox = await tools.connect(package, QUICK, network.backend(), quota=standins.Uncounted())
             try:
                 return toolbox.statuses, toolbox.definitions, toolbox.lines, network
             finally:
@@ -113,8 +91,8 @@ def test_a_server_of_each_type_is_connected_and_its_tools_offered(tmp_path, kind
 def test_the_host_offers_a_server_no_capabilities_and_names_itself(tmp_path):
     async def main():
         async with tool_server("http") as server:
-            package = _package(tmp_path, {"stand-in": {"url": server.url}})
-            toolbox = await tools.connect(package, QUICK, _network(server).backend())
+            package = tool_package(tmp_path, {"stand-in": {"url": server.url}})
+            toolbox = await tools.connect(package, QUICK, network_for(server).backend(), quota=standins.Uncounted())
             try:
                 return await toolbox.call(ToolCall("call-1", "capabilities", "{}"))
             finally:
@@ -133,12 +111,12 @@ def test_a_tool_round_trip_in_a_turn(tmp_path, kind):
 
     async def main():
         async with tool_server(kind) as server:
-            package = _package(tmp_path, {"stand-in": {"type": kind, "url": server.url}})
-            toolbox = await tools.connect(package, QUICK, _network(server).backend())
+            package = tool_package(tmp_path, {"stand-in": {"type": kind, "url": server.url}})
+            toolbox = await tools.connect(package, QUICK, network_for(server).backend(), quota=standins.Uncounted())
             try:
                 panes = [pane.with_package(package, QUICK)]
                 panes[0].tools = toolbox
-                model = StandInModel(in_order(_asking(("look_up", '{"question": "What is a promise?"}')), reply("Built.")))
+                model = StandInModel(in_order(asking(("look_up", '{"question": "What is a promise?"}')), reply("Built.")))
                 outcomes = await _turn(panes, "Hello", model)
                 return server.calls, model, outcomes, panes[0]
             finally:
@@ -163,13 +141,13 @@ def test_a_tool_round_trip_in_a_turn(tmp_path, kind):
 def test_the_ninth_call_to_a_server_stops_the_turn(tmp_path, kind):
     async def main():
         async with tool_server(kind) as server:
-            package = _package(tmp_path, {"stand-in": {"type": kind, "url": server.url}})
-            toolbox = await tools.connect(package, QUICK, _network(server).backend())
+            package = tool_package(tmp_path, {"stand-in": {"type": kind, "url": server.url}})
+            toolbox = await tools.connect(package, QUICK, network_for(server).backend(), quota=standins.Uncounted())
             try:
                 panes = [pane.with_package(package, QUICK)]
                 panes[0].tools = toolbox
-                asking = _asking(*[("look_up", json.dumps({"question": f"Q{number}"})) for number in range(9)])
-                outcomes = await _turn(panes, "Hello", StandInModel(in_order(asking, reply())))
+                nine = asking(*[("look_up", json.dumps({"question": f"Q{number}"})) for number in range(9)])
+                outcomes = await _turn(panes, "Hello", StandInModel(in_order(nine, reply())))
                 return server.calls, outcomes
             finally:
                 await toolbox.aclose()
@@ -185,12 +163,12 @@ def test_a_call_with_no_answer_within_the_deadline_is_reported_to_the_model_as_f
 
     async def main():
         async with tool_server(kind) as server:
-            package = _package(tmp_path, {"stand-in": {"type": kind, "url": server.url}})
-            toolbox = await tools.connect(package, settings, _network(server).backend())
+            package = tool_package(tmp_path, {"stand-in": {"type": kind, "url": server.url}})
+            toolbox = await tools.connect(package, settings, network_for(server).backend(), quota=standins.Uncounted())
             try:
                 panes = [pane.with_package(package, settings)]
                 panes[0].tools = toolbox
-                model = StandInModel(in_order(_asking(("wait", "{}")), reply("I could not reach my source.")))
+                model = StandInModel(in_order(asking(("wait", "{}")), reply("I could not reach my source.")))
                 outcomes = await _turn(panes, "Hello", model, settings)
                 return model, outcomes
             finally:
@@ -207,8 +185,8 @@ def test_a_call_with_no_answer_within_the_deadline_is_reported_to_the_model_as_f
 def test_a_tool_that_reports_an_error_is_reported_as_failed(tmp_path):
     async def main():
         async with tool_server("http") as server:
-            package = _package(tmp_path, {"stand-in": {"url": server.url}})
-            toolbox = await tools.connect(package, QUICK, _network(server).backend())
+            package = tool_package(tmp_path, {"stand-in": {"url": server.url}})
+            toolbox = await tools.connect(package, QUICK, network_for(server).backend(), quota=standins.Uncounted())
             try:
                 return [
                     await toolbox.call(ToolCall("call-1", "fail", "{}")),
@@ -245,8 +223,8 @@ def _not_connected(
             if app is not None:
                 server = await stack.enter_async_context(tool_server(app=app))
                 network.servers[PUBLIC_V4] = server.path
-            package = _package(tmp_path, {"stand-in": {"type": kind, "url": url}})
-            toolbox = await tools.connect(package, settings, network.backend())
+            package = tool_package(tmp_path, {"stand-in": {"type": kind, "url": url}})
+            toolbox = await tools.connect(package, settings, network.backend(), quota=standins.Uncounted())
             try:
                 panes = [pane.with_package(package, settings)]
                 panes[0].tools = toolbox
@@ -303,10 +281,10 @@ def test_a_server_that_redirects_is_not_connected(tmp_path, kind, location):
 
 def test_a_local_server_is_not_started_and_the_pane_says_so(tmp_path):
     network = Network({})
-    package = _package(tmp_path, {"local-one": {"command": "python3", "args": ["-c", "raise SystemExit(1)"]}})
+    package = tool_package(tmp_path, {"local-one": {"command": "python3", "args": ["-c", "raise SystemExit(1)"]}})
 
     async def main():
-        toolbox = await tools.connect(package, QUICK, network.backend())
+        toolbox = await tools.connect(package, QUICK, network.backend(), quota=standins.Uncounted())
         try:
             return toolbox.statuses, toolbox.lines, toolbox.definitions
         finally:
@@ -324,7 +302,7 @@ def test_a_pane_whose_package_has_no_server_says_nothing_about_tools(tmp_path):
     (listing,) = collection.read(Settings(collection=tmp_path))
 
     async def main():
-        toolbox = await tools.connect(listing.package, QUICK, Network({}).backend())
+        toolbox = await tools.connect(listing.package, QUICK, Network({}).backend(), quota=standins.Uncounted())
         return toolbox.lines, toolbox.definitions
 
     assert asyncio.run(main()) == ([], [])
@@ -356,11 +334,11 @@ def test_a_package_with_skills_and_references_activates_with_both_ignored_and_it
             (copy / ".mcp.json").write_text(json.dumps({"mcpServers": {"stand-in": {"url": server.url}}}))
             (listing,) = collection.read(Settings(collection=tmp_path))
             assert listing.package is not None, listing.rules
-            toolbox = await tools.connect(listing.package, QUICK, _network(server).backend())
+            toolbox = await tools.connect(listing.package, QUICK, network_for(server).backend(), quota=standins.Uncounted())
             try:
                 panes = [pane.with_package(listing.package, QUICK)]
                 panes[0].tools = toolbox
-                model = StandInModel(in_order(_asking(("look_up", '{"question": "Lent"}')), reply("Built.")))
+                model = StandInModel(in_order(asking(("look_up", '{"question": "Lent"}')), reply("Built.")))
                 await _turn(panes, "Hello", model)
                 return listing.package, model, server.calls
             finally:
@@ -382,14 +360,14 @@ def test_of_two_servers_offering_a_tool_of_one_name_the_first_declared_answers(t
                 {SERVER_NAME: [[PUBLIC_V4]], "second.example": [["93.184.216.35"]]},
                 servers={PUBLIC_V4: first.path, "93.184.216.35": second.path},
             )
-            package = _package(
+            package = tool_package(
                 tmp_path,
                 {
                     "first": {"url": first.url},
                     "second": {"type": "sse", "url": "https://second.example/sse"},
                 },
             )
-            toolbox = await tools.connect(package, QUICK, network.backend())
+            toolbox = await tools.connect(package, QUICK, network.backend(), quota=standins.Uncounted())
             try:
                 use = await toolbox.call(ToolCall("call-1", "look_up", '{"question": "Which?"}'))
                 return toolbox.definitions, use, first.calls, second.calls
@@ -405,9 +383,9 @@ def test_of_two_servers_offering_a_tool_of_one_name_the_first_declared_answers(t
 def test_a_server_whose_connection_drops_is_shown_as_not_connected_and_its_tools_are_withdrawn(tmp_path):
     async def main():
         async with tool_server("http") as server:
-            network = _network(server)
-            package = _package(tmp_path, {"stand-in": {"url": server.url}})
-            toolbox = await tools.connect(package, QUICK, network.backend())
+            network = network_for(server)
+            package = tool_package(tmp_path, {"stand-in": {"url": server.url}})
+            toolbox = await tools.connect(package, QUICK, network.backend(), quota=standins.Uncounted())
         # The server is gone, and so is the way to it.
         network.unreachable = (PUBLIC_V4,)
         try:
@@ -468,8 +446,8 @@ def test_structured_content_goes_back_as_json_only_when_no_block_is_text():
 def test_a_result_with_an_image_from_a_server_is_named_in_what_goes_back(tmp_path):
     async def main():
         async with tool_server("http") as server:
-            package = _package(tmp_path, {"stand-in": {"url": server.url}})
-            toolbox = await tools.connect(package, QUICK, _network(server).backend())
+            package = tool_package(tmp_path, {"stand-in": {"url": server.url}})
+            toolbox = await tools.connect(package, QUICK, network_for(server).backend(), quota=standins.Uncounted())
             try:
                 return await toolbox.call(ToolCall("call-1", "picture", "{}"))
             finally:

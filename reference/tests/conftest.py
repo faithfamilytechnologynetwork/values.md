@@ -4,16 +4,23 @@ those marked `live`, which run only with `-m live`."""
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import os
 import shutil
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from values_host.settings import REPOSITORY
+from values_host import collection
+from values_host.ledger import Ledger
+from values_host.limits import Limits
+from values_host.log import Log
+from values_host.settings import REPOSITORY, Settings
 
 FIXTURES = REPOSITORY / "spec" / "fixtures"
 COLLECTION = REPOSITORY / "values"
@@ -62,3 +69,71 @@ steward:
   name: A test
   claim: individual
 """
+
+
+def tool_package(directory: Path, servers: dict, name: str = "a-tool-package") -> collection.Package:
+    """A valid package that declares `servers` in its `.mcp.json`."""
+    folder = write_package(directory, name, STEWARD, "Use the tool for specifics.\n")
+    (folder / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+    listing = {item.folder: item for item in collection.read(Settings(collection=directory))}[name]
+    assert listing.package is not None, listing.rules
+    return listing.package
+
+
+class Clock:
+    """The clock the day and the idle limit are read from, set by the test."""
+
+    def __init__(self, now: datetime) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, **delta: float) -> None:
+        self.now += timedelta(**delta)
+
+
+def clock(hour: int = 12, minute: int = 0) -> Clock:
+    """A clock at the given time on 16 December 2026, in UTC."""
+    return Clock(datetime(2026, 12, 16, hour, minute, tzinfo=UTC))
+
+
+@dataclass
+class Service:
+    """The ledger, the limits and the log, as the service holds them, on a clock the test sets.
+    `dropped` holds each conversation the limits dropped or closed."""
+
+    settings: Settings
+    clock: Clock
+    ledger: Ledger
+    limits: Limits
+    stream: io.StringIO
+    dropped: list
+
+    @property
+    def lines(self) -> list[dict]:
+        """The log's lines, read as JSON."""
+        return [json.loads(line) for line in self.stream.getvalue().splitlines()]
+
+
+@pytest.fixture
+def service(tmp_path) -> Iterator[Callable[..., Service]]:
+    """Makes the service's parts, with its data directory in `tmp_path / "data"`, and closes the
+    ledger when the test ends. Keyword arguments are settings."""
+    made: list[Service] = []
+
+    def make(now: Clock | None = None, **changes) -> Service:
+        now = now or clock()
+        data = tmp_path / "data"
+        data.mkdir(exist_ok=True)
+        settings = Settings(data_directory=data, **changes)
+        book = Ledger(settings, now)
+        stream = io.StringIO()
+        dropped: list = []
+        limits = Limits(settings, book, Log(stream), on_drop=dropped.append, clock=now)
+        made.append(Service(settings, now, book, limits, stream, dropped))
+        return made[-1]
+
+    yield make
+    for each in made:
+        each.ledger.close()

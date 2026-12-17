@@ -1,0 +1,254 @@
+"""The limits on use, kept in memory for the one instance, and the admission of a turn.
+
+A visitor here is a network address, and is known only by its stored form for the day (see
+`ledger`). A conversation is the one its cookie names. The limits:
+
+- a message is at most the set number of characters;
+- one visitor has one turn in progress at a time;
+- the service holds at most the set number of conversations, and fewer for one visitor;
+- the service has at most the set number of model requests in progress at once. A turn holds
+  one place for each of its panes from its start to its end, and starts only if there is a
+  place for every pane;
+- a conversation idle for the set number of minutes is dropped;
+- with live chat switched off, no turn starts.
+
+A turn is also refused when the visitor's or the service's spending for the day has reached
+its limit: when what is left of the limit is less than the least any request reserves. Once a
+turn has started, each model request is reserved before it is sent, and one that would pass a
+limit stops its pane with the same message.
+
+At midnight UTC a visitor's stored form changes. Their conversations and a turn begun before it
+are counted under the old form until they end."""
+
+from __future__ import annotations
+
+import contextlib
+import math
+import secrets
+import time
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from values_host import turn
+from values_host.ledger import SERVICE, Clock, Ledger, OverLimit, least, most, utc_now
+from values_host.log import Log
+from values_host.pane import Pane
+from values_host.provider import Provider, Usage
+from values_host.settings import Settings
+from values_host.turn import Outcome, Settle
+
+
+class Refusal(Exception):
+    """A turn or a conversation the limits do not allow. Its text says why, for the visitor."""
+
+
+class LiveChatOff(Refusal):
+    """Live chat is switched off."""
+
+
+class TooLong(Refusal):
+    """The message is longer than a message may be."""
+
+
+class TurnInProgress(Refusal):
+    """The visitor has a turn in progress."""
+
+
+class VisitorAllowance(Refusal):
+    """The visitor's spending for the day has reached its limit."""
+
+
+class ServiceAllowance(Refusal):
+    """The service's spending for the day has reached its limit."""
+
+
+class Busy(Refusal):
+    """There is not a place for a model request for every pane of the turn."""
+
+
+class Full(Refusal):
+    """The service, or the visitor, has as many conversations as it may."""
+
+
+OFF = "Live chat is switched off at the moment, so no message can be sent."
+IN_PROGRESS = "A message from your network address is still being answered. Send the next one when it is done."
+BUSY = "The service is busy. Please try again shortly."
+FULL = "The service is full. Please try again in a few minutes."
+
+
+@dataclass
+class _Conversation:
+    visitor: str
+    value: object
+    active: datetime
+
+
+class Limits:
+    """The limits for the one instance. `on_drop` is given each conversation that is dropped or
+    closed, so that whatever it holds open can be closed."""
+
+    def __init__(
+        self, settings: Settings, ledger: Ledger, log: Log, *, on_drop: Callable[[object], None], clock: Clock = utc_now
+    ) -> None:
+        self._settings = settings
+        self._ledger = ledger
+        self._log = log
+        self._on_drop = on_drop
+        self._clock = clock
+        self._conversations: dict[str, _Conversation] = {}
+        self._turns: set[str] = set()
+        self._places = 0
+
+    @property
+    def conversations(self) -> int:
+        return len(self._conversations)
+
+    @property
+    def places(self) -> int:
+        """The places for model requests that turns hold now."""
+        return self._places
+
+    def open(self, address: str, value: object) -> str:
+        """Keeps `value` as a new conversation of the visitor at `address`, and returns the
+        conversation's identifier, or raises Full."""
+        self.sweep()
+        visitor = self._ledger.visitor(address)
+        theirs = sum(1 for conversation in self._conversations.values() if conversation.visitor == visitor)
+        if len(self._conversations) >= self._settings.conversations or theirs >= self._settings.conversations_per_visitor:
+            raise Full(FULL)
+        identifier = secrets.token_urlsafe(32)
+        self._conversations[identifier] = _Conversation(visitor, value, self._clock())
+        return identifier
+
+    def get(self, identifier: str) -> object | None:
+        """The conversation, which is now active, or None when there is none: it was dropped as
+        idle, closed, or never kept."""
+        self.sweep()
+        conversation = self._conversations.get(identifier)
+        if conversation is None:
+            return None
+        conversation.active = self._clock()
+        return conversation.value
+
+    def close(self, identifier: str) -> None:
+        conversation = self._conversations.pop(identifier, None)
+        if conversation is not None:
+            self._on_drop(conversation.value)
+
+    def sweep(self) -> None:
+        """Drops every conversation idle for the set number of minutes."""
+        now = self._clock()
+        idle = timedelta(minutes=self._settings.idle_minutes)
+        for identifier, conversation in list(self._conversations.items()):
+            if now - conversation.active >= idle:
+                del self._conversations[identifier]
+                self._on_drop(conversation.value)
+
+    def admit(self, address: str, text: str, panes: int) -> Admission:
+        """Admits a turn of `panes` panes with the message `text` from the visitor at `address`,
+        or raises the Refusal that says why not."""
+        settings = self._settings
+        if not settings.live_chat:
+            raise LiveChatOff(OFF)
+        if len(text) > settings.message_limit:
+            raise TooLong(f"A message may be at most {settings.message_limit:,} characters. This one has {len(text):,}.")
+        visitor = self._ledger.visitor(address)
+        if visitor in self._turns:
+            raise TurnInProgress(IN_PROGRESS)
+        try:
+            self._ledger.check(visitor, least(settings))
+        except OverLimit as over:
+            raise self.allowance(over.which) from None
+        if self._places + panes > settings.model_requests:
+            raise Busy(BUSY)
+        self._turns.add(visitor)
+        self._places += panes
+        return Admission(self, visitor, panes)
+
+    def allowance(self, which: str) -> Refusal:
+        """The refusal for a spending limit that has been reached, saying when it starts again."""
+        until = _until_midnight(self._clock())
+        if which == SERVICE:
+            return ServiceAllowance(
+                f"The service has used its allowance for today. It starts again at midnight UTC, {until}."
+            )
+        return VisitorAllowance(
+            f"You have used today's allowance on this service. It starts again at midnight UTC, {until}. "
+            "Everyone who shares your network address shares one allowance."
+        )
+
+    def _release(self, visitor: str, places: int) -> None:
+        self._turns.discard(visitor)
+        self._places -= places
+
+
+class Admission:
+    """An admitted turn. It holds its visitor's turn and its places until it is released, which
+    `run` does when the turn ends."""
+
+    def __init__(self, limits: Limits, visitor: str, places: int) -> None:
+        self.visitor = visitor
+        # What the turn's requests have added to the totals so far.
+        self.charged = Decimal(0)
+        self._limits = limits
+        self._places = places
+        self._released = False
+
+    def gate(self, pane: Pane) -> Settle:
+        """The spending gate the turn asks before each model request: it reserves the most the
+        request could cost, or stops the pane with the message for the limit."""
+        limits = self._limits
+        try:
+            reservation = limits._ledger.reserve(self.visitor, most(pane, limits._settings))
+        except OverLimit as over:
+            raise turn.Refused(str(limits.allowance(over.which))) from None
+
+        def settle(usage: Usage | None) -> None:
+            self.charged += limits._ledger.settle(reservation, usage)
+
+        return settle
+
+    async def run(self, panes: list[Pane], text: str, *, provider: Provider) -> AsyncIterator[Outcome]:
+        """Runs the turn, yielding each pane's outcome as it is complete. When it ends, however it
+        ends, the turn is released and its line is logged, once every pane's request is over:
+        the turn is closed first, which ends the panes still working, so no request is left in
+        progress without a place and every request's charge is in the line."""
+        limits = self._limits
+        started = datetime.now(UTC)
+        began = time.monotonic()
+        outcomes: dict[int, Outcome] = {}
+        running = turn.run(panes, text, provider=provider, settings=limits._settings, gate=self.gate)
+        try:
+            async with contextlib.aclosing(running):
+                async for outcome in running:
+                    outcomes[outcome.index] = outcome
+                    yield outcome
+        finally:
+            self.release()
+            limits._log.turn(
+                started=started,
+                visitor=self.visitor,
+                duration=time.monotonic() - began,
+                charged=self.charged,
+                panes=panes,
+                outcomes=outcomes,
+                settings=limits._settings,
+            )
+
+    def release(self) -> None:
+        """Gives back the visitor's turn and the places. A second release does nothing."""
+        if not self._released:
+            self._released = True
+            self._limits._release(self.visitor, self._places)
+
+
+def _until_midnight(now: datetime) -> str:
+    """How long until the next midnight UTC, in hours and minutes, rounded up to a minute."""
+    now = now.astimezone(UTC)
+    midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), UTC)
+    minutes = math.ceil((midnight - now).total_seconds() / 60)
+    hours, minutes = divmod(minutes, 60)
+    parts = [f"{count} {unit}{'' if count == 1 else 's'}" for count, unit in ((hours, "hour"), (minutes, "minute")) if count]
+    return "in " + " and ".join(parts)

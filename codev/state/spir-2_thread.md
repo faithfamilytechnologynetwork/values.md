@@ -500,3 +500,83 @@ Codex and Claude approved (Gemini skipped, quota). Claude's non-blocking watch i
 - No test yet shows a session still works after a timed-out call.
 - A result with no blocks and no structured content goes back as an empty string.
 - `netguard.Transport` drops the pool httpx2 built, unopened; worth a comment.
+
+## 2026-12-17 — phase 4 (spending and limits)
+
+Built: `ledger.py` (the day's totals in SQLite in the data directory), `limits.py` (the limits on
+use, the admission of a turn, and the spending gate), `log.py` (JSON lines on standard output).
+The turn's outcomes gain a cause in a word; the toolbox gains the day's count of calls per
+server.
+
+How it works:
+- The ledger keeps, for the current UTC day only: the day's random key, the service's total,
+  each visitor's total under the HMAC-SHA256 of their address with that key, and each tool
+  server's calls by its address. Money is kept as exact decimals. One connection, one lock, one
+  transaction for each reservation, correction or count. The first use after midnight UTC
+  deletes everything of the day before and makes a new key.
+- Before each request the gate reserves the request's size by the host's count at the input
+  price plus the reply limit at the output price, against both totals, the service's checked
+  first. When usage comes, its cost replaces the reservation; when none comes, it stays. A
+  correction for a day that has ended changes nothing.
+- Admission refuses, in this order: live chat off; a message over 4,000 characters; a turn in
+  progress from the same visitor; a spending limit reached; not a place for every pane. A
+  conversation over 50, or a visitor's fifth, is refused as full. A conversation idle for 30
+  minutes is dropped at the next look at the conversations, or by `sweep`. The day and the idle
+  limit are read from one clock the tests set.
+- A tool call is counted when it is sent. The 501st in a day is not made, and the model is told
+  why; the server's tools are no longer offered and its line says it is not available for the
+  rest of the day.
+- A turn's log line: time, the visitor's stored form, duration, what was charged, and for each
+  pane its kind, package, whether it fell back, how it ended (a word, never the provider's
+  text, which can repeat what was sent), token counts, cost and tool calls. One line at
+  start-up for each package, with its servers' addresses and its declared models.
+
+Decisions the spec leaves open, each the simplest deterministic one, each pinned by a test:
+- A visitor has "reached" their limit when what is left is less than the least any request
+  reserves (the reply limit at the output price, $0.008192 at the defaults). Then no request of
+  theirs could be sent, so the turn is refused at admission with the message, rather than
+  started and stopped in every pane. A turn admitted near the limit stops pane by pane with the
+  same message.
+- Reaching a limit exactly passes nothing; only passing it is refused.
+- At midnight UTC a visitor's stored form changes, so their conversations and a turn begun
+  before it stay counted under the old form until they end. The service-wide limits hold
+  throughout.
+- An IPv4 address reached over IPv6 is the IPv4 address; any other address is kept in its one
+  canonical form.
+- A missing data directory is refused, not made: on Railway it is the volume, and totals written
+  anywhere else would not survive a deployment.
+- The first declared server keeps a tool name when it has had the day's calls; a later
+  server's tool of the same name is not offered in its place.
+- The libraries that carry what a model or tool sends log nothing: `mcp`, `client` (the SDK's
+  client logs under that name), `sse_starlette` (the SDK's streaming library, which logs every
+  event), `httpx2` and `httpcore2`. The test found the SDK logging each message at DEBUG under
+  `mcp.*` and the streaming library logging a tool's result.
+
+Found by a test while building: `Admission.run` logged and gave back its places before the
+inner turn had cancelled its panes, when its reader stopped early. A request could then be in
+progress without a place, and the log missed its kept reservation. The inner turn is now closed
+first.
+
+A finding about this project's spec, sent to the architect: the reservation counts input at four
+characters to a token, and the provider can count more (452 against the host's 450.75 in the
+live check of phase 2; more for scripts with fewer characters to a token). So a corrected total
+can pass its limit by a little, and "neither total passes its limit" holds only as nearly as the
+host's count does. The prepaid credit remains the hard ceiling.
+
+For phase 5: call `quiet_libraries` at start; switch off uvicorn's access log (it logs
+addresses); read `Admission.run` through `contextlib.aclosing` and release the admission if the
+stream never starts; run `sweep` on a timer; touch the conversation when a turn ends; close a
+dropped conversation's tools off the request path; and make the default data directory exist
+for a local run.
+
+Tests: 541 pass offline (`cd reference && uv run pytest -q`), 35 of them new, with no resource
+or unraisable warnings (`-W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning`).
+The tool-test helpers moved to `conftest.py` and `standins.py` so the new tests share them.
+37 deliberate breaks each made tests fail and were put back byte for byte, among them: cached
+input charged twice; the reply limit left out of a reservation; usage ignored; no usage dropping
+the reservation; reaching a limit exactly refused; the service's limit not checked; the day
+before not deleted; the key kept at midnight; addresses not put in one form; tool calls not
+limited or not counted; a spent server's tools still offered; the off switch, the message limit,
+the turn in progress, the spending check at admission and the places each removed; a 17th
+request allowed; idle only after more than 30 minutes; the inner turn not closed before
+release; each quietened library left out; the provider's words logged as the outcome.

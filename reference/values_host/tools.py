@@ -9,7 +9,11 @@ deadline. A server that cannot be connected, or whose connection drops, is not c
 its tools are not offered. A call that fails is reported to the model as failed, with why.
 
 Two servers of one package may offer a tool of the same name. The model is offered the tool of
-the server declared first, and the other is not offered."""
+the server declared first, and the other is not offered.
+
+The service makes at most the set number of calls a day to any one server, counted by its
+address in the ledger. A call is counted when it is sent. Once a server has had the day's
+calls, its tools are not offered for the rest of the day, and a call to one is not made."""
 
 from __future__ import annotations
 
@@ -18,6 +22,7 @@ import contextlib
 import json
 from dataclasses import dataclass
 from importlib.metadata import version
+from typing import Protocol
 
 import httpx2
 import mcp_types
@@ -33,13 +38,24 @@ from values_host.settings import Settings
 CLIENT_INFO = mcp_types.Implementation(name="values-host", version=version("values-host"))
 
 
+class Quota(Protocol):
+    """The day's calls to each tool server, by its address. The ledger keeps them."""
+
+    def take_tool_call(self, server: str) -> bool: ...
+
+    def tool_calls_spent(self, server: str) -> bool: ...
+
+
 @dataclass(frozen=True)
 class Status:
-    """Whether a declared server is connected now, and if not, why not, in plain words."""
+    """Whether a declared server is connected now, and if not, why not, in plain words. A
+    connected server that has had the day's calls is `spent`, and is not used until the next
+    day."""
 
     server: DeclaredServer
     connected: bool
     reason: str | None = None
+    spent: bool = False
 
     @property
     def line(self) -> str:
@@ -47,29 +63,37 @@ class Status:
         server = self.server
         if not server.remote:
             return f"The local tool server {server.name} was not started: this host starts no local server."
-        if self.connected:
-            return f"Questions in this pane may be sent to the tool server {server.name}, at {server.url}."
-        return f"The tool server {server.name}, at {server.url}, is not connected: {self.reason}"
+        if not self.connected:
+            return f"The tool server {server.name}, at {server.url}, is not connected: {self.reason}"
+        if self.spent:
+            return f"The tool server {server.name}, at {server.url}, is not available for the rest of today: {self.reason}"
+        return f"Questions in this pane may be sent to the tool server {server.name}, at {server.url}."
 
 
 class Toolbox:
     """The tools of one package. Use `connect` to make one, and close it with `aclose` when the
     conversation ends."""
 
-    def __init__(self, servers: tuple[DeclaredServer, ...], connections: list[_Connection], settings: Settings) -> None:
+    def __init__(
+        self, servers: tuple[DeclaredServer, ...], connections: list[_Connection], settings: Settings, quota: Quota
+    ) -> None:
         self._servers = servers
         self._connections = connections
         self._settings = settings
+        self._quota = quota
 
     @property
     def statuses(self) -> list[Status]:
         """Every server the package declares, in its order, as it stands now. A local server is
         never connected."""
         connections = {connection.server.name: connection for connection in self._connections}
-        return [
-            connections[server.name].status if server.remote else Status(server, connected=False)
-            for server in self._servers
-        ]
+        return [self._status(connections[server.name]) if server.remote else Status(server, False) for server in self._servers]
+
+    def _status(self, connection: _Connection) -> Status:
+        status = connection.status
+        if status.connected and self._quota.tool_calls_spent(connection.server.url):
+            return Status(connection.server, True, _spent(self._settings), spent=True)
+        return status
 
     @property
     def lines(self) -> list[str]:
@@ -77,10 +101,16 @@ class Toolbox:
 
     @property
     def definitions(self) -> list[dict]:
-        return [_definition(tool) for tool, _ in self._offered().values()]
+        """The tools offered now: those of each connected server that has not had the day's
+        calls."""
+        return [
+            _definition(tool)
+            for tool, connection in self._offered().values()
+            if not self._quota.tool_calls_spent(connection.server.url)
+        ]
 
     def _offered(self) -> dict[str, tuple[mcp_types.Tool, _Connection]]:
-        """Each tool offered now, by name, with the connection that runs it."""
+        """Each tool of a connected server, by name, with the connection that runs it."""
         offered: dict[str, tuple[mcp_types.Tool, _Connection]] = {}
         for connection in self._connections:
             if connection.connected:
@@ -99,19 +129,21 @@ class Toolbox:
             arguments = None
         if not isinstance(arguments, dict):
             return _failed(call, connection, "its arguments are not a JSON object.")
-        return await connection.call(call, arguments, self._settings.tool_call_deadline)
+        return await connection.call(call, arguments, self._quota)
 
     async def aclose(self) -> None:
         await asyncio.gather(*(connection.close() for connection in self._connections))
 
 
-async def connect(package: Package, settings: Settings, backend: netguard.Backend | None = None) -> Toolbox:
+async def connect(
+    package: Package, settings: Settings, backend: netguard.Backend | None = None, *, quota: Quota
+) -> Toolbox:
     """Connects every remote server the package declares, all at once, each within the connect
     deadline. A server that cannot be connected is shown as such, and the others are used."""
     backend = backend or netguard.Backend()
     connections = [_Connection(server, settings, backend) for server in package.servers if server.remote]
     await asyncio.gather(*(connection.open() for connection in connections))
-    return Toolbox(package.servers, connections, settings)
+    return Toolbox(package.servers, connections, settings, quota)
 
 
 class _Connection:
@@ -148,10 +180,13 @@ class _Connection:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._task, self._settings.tool_connect_deadline)
 
-    async def call(self, call: ToolCall, arguments: dict, deadline: float) -> ToolUse:
+    async def call(self, call: ToolCall, arguments: dict, quota: Quota) -> ToolUse:
         session = self._session
         if session is None:
             return _failed(call, self, "its server is no longer connected.")
+        if not quota.take_tool_call(self.server.url):
+            return ToolUse(call, f"The call was not made: {_spent(self._settings)}", failed=True, server=self.server.name)
+        deadline = self._settings.tool_call_deadline
         try:
             async with asyncio.timeout(deadline):
                 result = await session.call_tool(call.name, arguments)
@@ -254,6 +289,14 @@ def _kind(block: mcp_types.ImageContent | mcp_types.AudioContent | mcp_types.Emb
     if isinstance(block, mcp_types.AudioContent):
         return f"audio ({block.mime_type})"
     return f"a resource of binary data ({block.resource.mime_type or 'of no stated type'})"
+
+
+def _spent(settings: Settings) -> str:
+    """Why a server is not used for the rest of the day."""
+    return (
+        f"this service makes at most {settings.tool_calls_per_day:,} calls a day to one tool server, "
+        "and has made them to this one today. It is available again after midnight UTC."
+    )
 
 
 def _failed(call: ToolCall, connection: _Connection, why: str) -> ToolUse:
