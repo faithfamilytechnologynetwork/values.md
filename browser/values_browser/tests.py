@@ -1122,6 +1122,36 @@ def footer() -> list[str]:
     return found
 
 
+# The documents every page links to, by the link's id, as files in the repository.
+LINKED_DOCUMENTS = {"policy": "POLICY.md", "contributing": "CONTRIBUTING.md"}
+
+
+def _linked_document_problems(label: str, out: Path, root: Path) -> list[str]:
+    """Both documents are files in the repository at `root`, and every page links to each,
+    on the settings' branch."""
+    real = settings.load()
+    base = f"{real.repository_url}/blob/{real.branch}/"
+    found = [f"{label}: {file} is not a file in the repository" for file in LINKED_DOCUMENTS.values() if not (root / file).is_file()]
+    pages = sorted(out.rglob("*.html"))
+    if not pages:
+        found.append(f"{label}: no page was found, so nothing was checked")
+    for path in pages:
+        where = f"{label}: {path.relative_to(out).as_posix()}"
+        page_root = parse_page(path)
+        for key, file in LINKED_DOCUMENTS.items():
+            anchor = page_root.one(tag="a", id=f"{key}-link")
+            href = None if anchor is None else anchor.attributes.get("href")
+            if href != base + file:
+                found.append(f"{where} does not link to {base + file}: {href!r}")
+    return found
+
+
+def policy_linked() -> list[str]:
+    """POLICY.md and CONTRIBUTING.md are in the repository, and every page of the site built
+    from values/ links to both."""
+    return _linked_document_problems("values/", _values_site(), REPO_ROOT)
+
+
 def chatbot_link() -> list[str]:
     """No "try it" link while the setting is empty; with it set, each package page links to
     the pattern with its own name."""
@@ -1536,9 +1566,11 @@ def _broken_copy(out: Path, name: str, page_path: str, old: str, new: str) -> Pa
 
 
 def deliberate_breaks() -> list[str]:
-    """The checks behind hostile_text, relative_links, claim_wording and csp_present each
-    report a site broken on purpose: built with autoescaping off, with a link from the
-    server's root, with a "verified" badge, and with a page that lacks the policy."""
+    """The checks behind hostile_text, relative_links, claim_wording, csp_present and
+    policy_linked each report a site broken on purpose: built with autoescaping off, with a
+    link from the server's root, with a "verified" badge, with a page that lacks the content
+    security policy, and read against a repository without POLICY.md and CONTRIBUTING.md or
+    with a page whose policy link names another file."""
     collection_path, hostile = _hostile_collection()
     unbroken = site.environment
 
@@ -1567,6 +1599,19 @@ def deliberate_breaks() -> list[str]:
             found.append(f"{check}: {where} does not hold {old!r}, so it could not be broken on purpose")
         elif not any(problem.startswith(f"broken: {where} ") for problem in problems_in("broken", broken)):
             found.append(f"{check}'s check does not report {where}, broken on purpose")
+    values_site = _values_site()
+    no_documents = _work / "break-policy_linked-repository"
+    no_documents.mkdir()
+    reported = _linked_document_problems("broken", values_site, no_documents)
+    for file in LINKED_DOCUMENTS.values():
+        if f"broken: {file} is not a file in the repository" not in reported:
+            found.append(f"policy_linked's check does not report {file} missing from a repository without it")
+    where = "values/plain-speaking/index.html"
+    broken = _broken_copy(values_site, "break-policy_linked-page", where, '/POLICY.md"', '/POLICY.txt"')
+    if broken is None:
+        found.append(f"policy_linked: {where} does not hold a link to POLICY.md, so it could not be broken on purpose")
+    elif not any(problem.startswith(f"broken: {where} ") for problem in _linked_document_problems("broken", broken, REPO_ROOT)):
+        found.append(f"policy_linked's check does not report {where}, broken on purpose")
     return found
 
 
@@ -1944,6 +1989,7 @@ TESTS = [
     claude_code,
     relative_links,
     footer,
+    policy_linked,
     chatbot_link,
     filter_keys,
     controls_hidden_without_script,
