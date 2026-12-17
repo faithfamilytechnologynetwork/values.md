@@ -111,14 +111,18 @@ class Limits:
         """The places for model requests that turns hold now."""
         return self._places
 
-    def open(self, address: str, value: object) -> str:
+    def open(self, address: str, value: object, *, replacing: str | None = None) -> str:
         """Keeps `value` as a new conversation of the visitor at `address`, and returns the
-        conversation's identifier, or raises Full."""
+        conversation's identifier, or raises Full. The conversation `replacing` names, if any, is
+        not counted, and is closed only once the new one is kept: refused, the visitor keeps it."""
         self.sweep()
         visitor = self._visitor(address)
-        theirs = sum(1 for conversation in self._conversations.values() if conversation.visitor == visitor)
-        if len(self._conversations) >= self.settings.conversations or theirs >= self.settings.conversations_per_visitor:
+        others = [conversation for identifier, conversation in self._conversations.items() if identifier != replacing]
+        theirs = sum(1 for conversation in others if conversation.visitor == visitor)
+        if len(others) >= self.settings.conversations or theirs >= self.settings.conversations_per_visitor:
             raise Full(FULL)
+        if replacing is not None:
+            self.close(replacing)
         identifier = secrets.token_urlsafe(32)
         self._conversations[identifier] = _Conversation(visitor, value, self._clock())
         return identifier

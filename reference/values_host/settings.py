@@ -67,6 +67,10 @@ class Settings:
     client_address_header: str | None = None
     commit: str | None = None
 
+    # Who runs the service, as the page names them. No default, and the service does not start
+    # without it while live chat is on (`web.application`).
+    operator: str | None = None
+
     def __post_init__(self) -> None:
         if not self.collection.is_dir():
             raise SettingError(f"COLLECTION is not a directory: {self.collection}")
@@ -123,6 +127,7 @@ class Settings:
             browser_url=read.text("BROWSER_URL", "browser_url"),
             client_address_header=read.text("CLIENT_ADDRESS_HEADER", "client_address_header"),
             commit=read.text("RAILWAY_GIT_COMMIT_SHA", "commit"),
+            operator=read.text("OPERATOR", "operator"),
         )
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from typing import NoReturn
 
 import typer
 import uvicorn
@@ -46,15 +47,17 @@ def serve() -> None:
         key = key_from_environment()
         ledger = Ledger(settings)
     except (SettingError, MissingKey, LedgerError) as error:
-        typer.echo(f"The service cannot start: {error}", err=True)
-        raise typer.Exit(1) from None
+        _cannot_start(error)
     # Before anything is logged or served, the libraries that carry what a model or a tool sends
     # are stopped from logging it.
     quiet_libraries()
     with ledger:
-        application = web.application(
-            settings, ledger=ledger, log=Log(sys.stdout), provider=Provider(key, settings.model_deadline)
-        )
+        try:
+            application = web.application(
+                settings, ledger=ledger, log=Log(sys.stdout), provider=Provider(key, settings.model_deadline)
+            )
+        except SettingError as error:
+            _cannot_start(error)
         # No access log, which would hold visitors' addresses, and the address is the
         # connection's own unless CLIENT_ADDRESS_HEADER names a header to read it from.
         uvicorn.run(
@@ -65,6 +68,11 @@ def serve() -> None:
             proxy_headers=False,
             server_header=False,
         )
+
+
+def _cannot_start(error: Exception) -> NoReturn:
+    typer.echo(f"The service cannot start: {error}", err=True)
+    raise typer.Exit(1) from None
 
 
 if __name__ == "__main__":

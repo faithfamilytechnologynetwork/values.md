@@ -27,9 +27,10 @@ from values_host import turn, web
 from values_host.ledger import FILE, Ledger
 from values_host.limits import BUSY, FULL, IN_PROGRESS, OFF
 from values_host.log import Log
-from values_host.settings import Settings
+from values_host.settings import SettingError, Settings
 
 BASE = "https://testserver"
+OPERATOR = "A test operator"
 ORIGIN = {"origin": BASE}
 ADDRESS = "192.0.2.1"
 OTHER = "198.51.100.2"
@@ -95,7 +96,7 @@ async def started(
 ) -> AsyncIterator[Site]:
     data.mkdir(exist_ok=True)
     now = now or clock()
-    settings = Settings(data_directory=data, **changes)
+    settings = Settings(data_directory=data, **{"operator": OPERATOR, **changes})
     model = StandInModel(script)
     stream = io.StringIO()
     with Ledger(settings, now) as book:
@@ -201,9 +202,29 @@ def test_the_page_has_every_notice_before_the_message_box():
         "This service keeps none of it",
         "The hosting platform keeps its own logs of the requests made to this service, which the service "
         "does not control.",
-        "This service is run by the values.md project. Its code is in",
+        '<span id="run-by" hidden>This service is run by <span id="operator"></span>. </span>Its code is in',
     ):
         assert 0 <= text.index(notice) < box, notice
+
+
+def test_the_page_names_who_runs_the_service_as_text_and_only_when_it_is_set():
+    script = (web.STATIC / "app.js").read_text(encoding="utf-8")
+    assert (
+        '  if (data.operator) {\n    byId("operator").textContent = data.operator;\n    byId("run-by").hidden = false;\n  }\n'
+        in script
+    )
+
+
+def test_the_message_box_is_reached_only_past_the_notices():
+    """A first-time visitor sees the notices before typing. The box is the last thing on the
+    page, after the notices, and nothing on the page is taken out of the page's flow, so the box
+    cannot come into view without the notices coming into view first, and nothing covers them."""
+    page = (web.STATIC / "index.html").read_text(encoding="utf-8")
+    body = page[page.index("<body>") : page.index("</body>")]
+    assert body.count("<form") == 1 and body.rstrip().endswith("</form>")
+    assert body.index('<section class="notices"') < body.index('<form id="compose" class="compose">')
+    style = (web.STATIC / "style.css").read_text(encoding="utf-8")
+    assert re.findall(r"position\s*:\s*([a-z-]+)", style) == []
 
 
 # What the offers carry.
@@ -218,7 +239,7 @@ def test_the_offers_carry_what_is_shown_before_a_value_system_is_activated(run):
         async with site.client() as client:
             return (await client.get("/api/offers")).json()
 
-    offers = run(check, commit=COMMIT, browser_url="https://browse.example/values/")
+    offers = run(check, commit=COMMIT, browser_url="https://browse.example/")
     islam = _offers(offers)["package/example-islam"]
     assert {key: islam[key] for key in ("name", "steward", "version")} == {
         "name": "example-islam",
@@ -239,9 +260,20 @@ def test_the_offers_carry_what_is_shown_before_a_value_system_is_activated(run):
         "offered": True,
     }
     assert model["adapter"].startswith("tinker://") and model["description"]
-    assert islam["browser"] == "https://browse.example/values/example-islam"
+    assert islam["browser"] == "https://browse.example/values/example-islam/"
     assert offers["commit"] == {"sha": COMMIT, "url": f"{REPOSITORY_URL}/commit/{COMMIT}"}
     assert offers["repository"] == REPOSITORY_URL
+    assert offers["operator"] == "A test operator"
+
+
+@pytest.mark.parametrize("root", ["https://browse.example", "https://browse.example/"])
+def test_the_browser_link_is_the_package_s_page_on_the_collection_s_site(run, root):
+    async def check(site):
+        async with site.client() as client:
+            return (await client.get("/api/offers")).json()
+
+    offers = run(check, browser_url=root)
+    assert _offers(offers)["package/example-islam"]["browser"] == "https://browse.example/values/example-islam/"
 
 
 def test_with_no_browser_and_no_commit_there_is_no_link_to_either(run):
@@ -890,8 +922,9 @@ def test_with_live_chat_off_the_page_says_so_and_nothing_starts(run):
             conversation = await client.post("/api/conversation", json={"panes": ["plain"]})
         return offers, conversation, site.web.limits.conversations
 
-    offers, conversation, conversations = run(check, live_chat=False)
+    offers, conversation, conversations = run(check, live_chat=False, operator=None)
     assert offers["off"] == OFF
+    assert offers["operator"] is None
     assert (conversation.status_code, conversation.json()) == (503, {"message": OFF})
     assert conversations == 0
 
@@ -1078,6 +1111,57 @@ def test_a_dropped_conversation_s_tools_are_closed_off_the_request(tmp_path):
         return changed.status_code, pending
 
     assert asyncio.run(main()) == (200, 1)
+
+
+def test_a_conversation_whose_set_up_is_given_up_closes_the_tools_it_connected(tmp_path):
+    """The request is cancelled after the first pane's tools are connected and while the
+    second pane's are still connecting: what was connected is closed, and nothing is held."""
+
+    async def main():
+        async with tool_server("http") as server:
+            tool_package(tmp_path / "collection", {"stand-in": {"type": "http", "url": server.url}})
+            async with started(
+                tmp_path / "data", backend=network_for(server).backend(), collection=tmp_path / "collection", **QUICK
+            ) as site:
+                connected = asyncio.Event()
+                connect = site.web._toolbox
+                calls = []
+
+                async def first_quick_then_never(shown):
+                    calls.append(shown)
+                    if len(calls) > 1:
+                        await asyncio.Event().wait()
+                    toolbox = await connect(shown)
+                    connected.set()
+                    return toolbox
+
+                site.web._toolbox = first_quick_then_never
+                async with site.client() as client:
+                    body = {"panes": ["package/a-tool-package", "package/a-tool-package"]}
+                    setting_up = asyncio.create_task(client.post("/api/conversation", json=body))
+                    async with asyncio.timeout(5):
+                        await connected.wait()
+                    setting_up.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await setting_up
+                holding = [task for task in asyncio.all_tasks() if _holding(task)]
+                async with asyncio.timeout(5):
+                    await asyncio.gather(*holding)
+                return len(holding), site.web.limits.conversations
+
+    assert asyncio.run(main()) == (1, 0)
+
+
+def _holding(task: asyncio.Task) -> bool:
+    """Whether the task holds a tool server's connection open."""
+    return getattr(task.get_coro(), "__qualname__", None) == "_Connection._hold"
+
+
+def test_with_live_chat_on_the_service_does_not_start_without_an_operator(tmp_path):
+    settings = Settings(data_directory=tmp_path)
+    with Ledger(settings) as book, pytest.raises(SettingError) as raised:
+        web.application(settings, ledger=book, log=Log(io.StringIO()), provider=standins.provider(StandInModel(_answering), settings))
+    assert str(raised.value) == "OPERATOR must be set while LIVE_CHAT is on"
 
 
 class Exchange:

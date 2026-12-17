@@ -185,10 +185,9 @@ pre {
   font-weight: 600;
 }
 
-/* The message box stays in reach at the bottom of the window. */
+/* The message box is the last thing on the page, below the notices, and stays in the page's
+   flow: a first-time visitor reaches it only past them. */
 .compose {
-  position: sticky;
-  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;

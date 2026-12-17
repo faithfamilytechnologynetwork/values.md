@@ -42,6 +42,7 @@ VARIABLES = {
     "browser_url": ("BROWSER_URL", "https://example.org/browse", "https://example.org/browse"),
     "client_address_header": ("CLIENT_ADDRESS_HEADER", "X-Real-IP", "X-Real-IP"),
     "commit": ("RAILWAY_GIT_COMMIT_SHA", "ecffd24" + "0" * 33, "ecffd24" + "0" * 33),
+    "operator": ("OPERATOR", "Someone who runs it", "Someone who runs it"),
 }
 
 
@@ -109,18 +110,23 @@ def test_each_setting_is_read_from_its_variable(field):
         {"REPOSITORY_URL": "http://example.org/repo"},
         {"BROWSER_URL": "example.org"},
         {"RAILWAY_GIT_COMMIT_SHA": "main"},
+        {"OPERATOR": ""},
+        {"OPERATOR": " An operator"},
     ],
     ids=lambda environ: ",".join(f"{name}={value}" for name, value in environ.items()),
 )
 def test_a_value_that_cannot_be_used_stops_the_host(environ):
-    with pytest.raises(SettingError):
+    with pytest.raises(SettingError) as raised:
         Settings.from_environment(environ)
+    # Stopped for this value, and not for another setting.
+    (name,) = environ
+    assert name in str(raised.value)
 
 
 def test_a_default_the_environment_replaces_is_never_checked(tmp_path, monkeypatch):
     """With COLLECTION set, the default collection is not looked at, even if it is missing."""
     is_dir = Path.is_dir
     monkeypatch.setattr(Path, "is_dir", lambda path: path != REPOSITORY / "values" and is_dir(path))
-    with pytest.raises(SettingError):
+    with pytest.raises(SettingError, match="COLLECTION"):
         Settings.from_environment({})
     assert Settings.from_environment({"COLLECTION": str(tmp_path)}).collection == tmp_path

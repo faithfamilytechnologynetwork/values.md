@@ -47,7 +47,9 @@ def test_offers_stops_on_a_setting_that_cannot_be_used(tmp_path):
 
 
 def test_serve_refuses_to_start_without_the_key_and_says_what_is_missing(tmp_path):
-    result = CliRunner().invoke(app, ["serve"], env={"TINKER_API_KEY": None, "DATA_DIRECTORY": str(tmp_path)})
+    result = CliRunner().invoke(
+        app, ["serve"], env={"TINKER_API_KEY": None, "DATA_DIRECTORY": str(tmp_path), "OPERATOR": "An operator"}
+    )
     assert result.exit_code == 1
     assert result.output == (
         "The service cannot start: TINKER_API_KEY is not set. The host needs the provider's key to start.\n"
@@ -55,9 +57,21 @@ def test_serve_refuses_to_start_without_the_key_and_says_what_is_missing(tmp_pat
 
 
 def test_serve_refuses_to_start_without_its_data_directory(tmp_path):
-    result = CliRunner().invoke(app, ["serve"], env={"TINKER_API_KEY": "a-key", "DATA_DIRECTORY": str(tmp_path / "missing")})
+    result = CliRunner().invoke(
+        app,
+        ["serve"],
+        env={"TINKER_API_KEY": "a-key", "DATA_DIRECTORY": str(tmp_path / "missing"), "OPERATOR": "An operator"},
+    )
     assert result.exit_code == 1
     assert result.output == f"The service cannot start: DATA_DIRECTORY is not a directory: {tmp_path / 'missing'}\n"
+
+
+def test_serve_refuses_to_start_without_an_operator_while_live_chat_is_on(tmp_path):
+    result = CliRunner().invoke(
+        app, ["serve"], env={"TINKER_API_KEY": "a-key", "DATA_DIRECTORY": str(tmp_path), "OPERATOR": None}
+    )
+    assert result.exit_code == 1
+    assert result.output == "The service cannot start: OPERATOR must be set while LIVE_CHAT is on\n"
 
 
 @pytest.fixture
@@ -88,7 +102,9 @@ def test_serve_quietens_the_libraries_and_serves_with_no_access_log(tmp_path, mo
 
     monkeypatch.setattr(uvicorn, "run", run)
     result = CliRunner().invoke(
-        app, ["serve"], env={"TINKER_API_KEY": "a-key", "DATA_DIRECTORY": str(tmp_path), "PORT": "8123"}
+        app,
+        ["serve"],
+        env={"TINKER_API_KEY": "a-key", "DATA_DIRECTORY": str(tmp_path), "PORT": "8123", "OPERATOR": "An operator"},
     )
     assert result.exit_code == 0, result.output
     assert served == {

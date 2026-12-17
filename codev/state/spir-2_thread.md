@@ -710,10 +710,11 @@ Decisions the spec and plan leave open, each the simplest deterministic one, eac
   ends at the platform's proxy, so the service cannot see which scheme the browser used. Any
   other host or port is refused. With `SameSite=Strict`, a page at the same host over plain
   HTTP gets no cookie anyway.
-- **The browser link** is `BROWSER_URL/<folder>`. Issue #3 fixes no form for a package's page;
-  the browser should match this, or this changes when it does.
-- **Who runs the service** is stated as the values.md project, the spec's operator for the public
-  service. It is not a setting.
+- **The browser link** is `BROWSER_URL/values/<folder>/`, the form the collection's site uses
+  (the architect's decision, read from its pull request; first built as `BROWSER_URL/<folder>`).
+- **Who runs the service** is a setting, `OPERATOR`, with no default (the architect's decision;
+  first built as fixed text, which would be false of anyone else's deployment). The service does
+  not start without it while live chat is on.
 - **A conversation is made at the first message**, not when the page opens, so a page view does
   not take one of the 50 places.
 - **The panes cannot be changed while a message is being answered** (409), so a turn never runs
@@ -795,6 +796,48 @@ project's key:
   stop ran the shutdown with no error. No request line: the access log is off.
 - Screenshots kept for the review: `2-phase_5-phone-first-page.png` (the first page) and
   `2-phase_5-phone-answered.png` (the Islam pane after the answer), in this project's folder.
-- Seen in the check, left as is: the message box is sticky at the bottom, so on a phone it
-  covers the lower part of whatever is scrolled behind it, and the notices are read by
-  scrolling above it.
+- The message box was sticky at the bottom of the window then. After the first review round it
+  is not: see below.
+
+### Phase 5, after the first review round
+
+Codex requested changes, Claude approved with notes, Gemini was skipped (quota). The
+architect's answers to the phase's decisions came in the same time, and their changes are in
+this iteration, so the second round reviews them.
+
+- **The notices come before typing** (Codex). The spec wants them "where a first-time visitor
+  sees them before typing", and the sticky message box could be typed in on the first screen
+  with the notices still below it. The box is now in the page's flow, the last thing on it,
+  after the notices, and nothing on the page is sticky or fixed. This also settles the
+  architect's question of the box covering the page: nothing covers anything. A test holds
+  the order and that no `position` is set; a check in a browser (headless Chrome) walked the
+  page down at two sizes and found every notice fully on screen at or before the first point
+  where any part of the box is: 390x844, box first seen at 360 pixels down, all five notices
+  seen; 1280x800, box on the first screen with all five notices above it.
+- **A conversation whose set-up is given up closes what it connected** (Claude, 1). `gather`
+  lost the toolboxes already made when the request was cancelled. Each pane's toolbox is now
+  kept in the conversation as soon as it is made.
+- **A refused replacement keeps the visitor's conversation** (Claude, 2). The old conversation
+  was closed before the limits were checked. The service-wide case cannot happen: closing
+  frees a place, and nothing runs between the close and the check. The visitor's own limit
+  can, when their address changed since the conversation opened and the new address already
+  has four. `Limits.open(replacing=...)` now checks first and closes after.
+- **The browser link and `OPERATOR`** (the architect): above. The requirement first sat in
+  `Settings.from_environment`; the suite showed that broke the `offers` command, which has no
+  use for an operator, so it is in `web.application`, where the page names the operator.
+- For phase 6's `OPERATING.md`: the public service sets `OPERATOR` to "the values.md project";
+  `BODY_LIMIT` (64 KiB) is fixed while `MESSAGE_LIMIT` is a setting, so a much larger
+  `MESSAGE_LIMIT` could meet the body limit first (Claude, 3); `GET /api/offers` reads the
+  collection on every request, as the spec asks, so rate limiting it is the platform's
+  (Claude, 4).
+- The page cannot be opened with a value system already chosen, so there is no link form for
+  the collection's site to use; the architect was told, and it is not added.
+
+Tests: 609 offline tests pass. 14 more deliberate breaks, each failing on its own test and put
+back byte for byte: the operator not required, not sent, put in as markup or left hidden; the
+browser link without `/values/`, without its last slash or with a doubled one; the message box
+sticky or ahead of the notices; the replaced conversation counted, closed before the check or
+not closed; the toolboxes kept only at the end; `serve` letting the application's refusal
+through. One more live message to every pane, $0.0027, for the new phone screenshots:
+`2-phase_5-phone-first-page.png`, `2-phase_5-phone-answered.png`, and
+`2-phase_5-phone-notices.png` (where the box first comes into view).

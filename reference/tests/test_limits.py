@@ -149,6 +149,28 @@ def test_a_51st_conversation_and_a_visitor_s_fifth_are_refused_as_full(service):
     s.limits.open(OTHER, "a 50th again")
 
 
+def test_a_conversation_replaced_is_not_counted_and_is_closed_as_the_new_one_opens(service):
+    s = service()
+    kept = [s.limits.open(ADDRESS, f"conversation {number}") for number in range(1, 5)]
+    replacement = s.limits.open(ADDRESS, "a replacement", replacing=kept[0])
+    assert s.dropped == ["conversation 1"]
+    assert s.limits.get(kept[0]) is None and s.limits.get(replacement) == "a replacement"
+    assert s.limits.conversations == 4
+
+
+def test_a_replacement_refused_as_full_leaves_the_visitor_s_conversation(service):
+    """The visitor's address changed since their conversation opened, and the new address
+    already has four: the replacement is refused, and the conversation they had is kept."""
+    s = service()
+    theirs = s.limits.open(ADDRESS, "theirs")
+    for number in range(4):
+        s.limits.open(OTHER, f"other {number}")
+    with pytest.raises(Full):
+        s.limits.open(OTHER, "a replacement", replacing=theirs)
+    assert s.dropped == []
+    assert s.limits.get(theirs) == "theirs"
+
+
 def test_a_conversation_idle_for_30_minutes_is_gone(service):
     now = clock()
     s = service(now)

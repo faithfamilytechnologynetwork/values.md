@@ -76,6 +76,10 @@ async function load() {
   state.mostPanes = data.most_panes;
   state.off = data.off;
   byId("idle-minutes").textContent = String(data.idle_minutes);
+  if (data.operator) {
+    byId("operator").textContent = data.operator;
+    byId("run-by").hidden = false;
+  }
   byId("repository").replaceChildren(link("the project's repository", data.repository));
   if (data.commit) {
     byId("commit").replaceChildren(link(data.commit.sha, data.commit.url));

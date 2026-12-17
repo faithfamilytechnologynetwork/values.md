@@ -70,7 +70,7 @@ from values_host.limits import (
 from values_host.log import Log
 from values_host.pane import Kind, Pane
 from values_host.provider import Provider
-from values_host.settings import REPOSITORY, Settings
+from values_host.settings import REPOSITORY, SettingError, Settings
 from values_host.turn import Outcome
 
 STATIC = Path(__file__).parent / "static"
@@ -241,6 +241,7 @@ class _Web:
                 "most_panes": MOST_PANES,
                 "off": None if settings.live_chat else OFF,
                 "idle_minutes": settings.idle_minutes,
+                "operator": settings.operator,
                 "repository": settings.repository_url,
                 "commit": None
                 if settings.commit is None
@@ -273,7 +274,7 @@ class _Web:
                 }
                 for model in package.models
             ],
-            "browser": None if self.settings.browser_url is None else f"{self.settings.browser_url.rstrip('/')}/{quote(folder)}",
+            "browser": None if self.settings.browser_url is None else f"{self.settings.browser_url.rstrip('/')}/values/{quote(folder)}/",
             "head": self._head(_Choice(Kind.PACKAGE, package)),
         }
 
@@ -298,7 +299,7 @@ class _Web:
         commit = self.settings.commit
         return {"path": path, "url": None if commit is None else f"{self.settings.repository_url}/tree/{commit}/{quote(path)}"}
 
-    def _head(self, choice: _Choice, model: str | None = None, failed: DeclaredModel | None = None, tool_lines=None) -> dict:
+    def _head(self, choice: _Choice, model: str | None = None, failed: DeclaredModel | None = None, tool_lines: list[str] | None = None) -> dict:
         """What the head of a pane says: what is installed and who vouches for it, the model
         answering, whether the prompt is injected and the core reinjected, and where questions are
         sent. Before the pane is set up, its servers are given as declared."""
@@ -343,18 +344,19 @@ class _Web:
         packages = {listing.folder: listing.package for listing in collection.read(self.settings) if listing.package}
         choices = [_resolve(each, packages) for each in chosen]
         current = self._current(request)
+        replacing = None
         if current is not None:
-            identifier, old = current
+            replacing, old = current
             if old.turning:
                 raise _Answer(409, CHANGING)
-            self.limits.close(identifier)
         made = Conversation([_pane(choice, self.settings) for choice in choices])
+        made.toolboxes = [None] * len(made.panes)
         try:
-            identifier = self.limits.open(address, made)
+            identifier = self.limits.open(address, made, replacing=replacing)
         except Full as full:
             raise _refused(full) from None
         try:
-            made.toolboxes = list(await asyncio.gather(*(self._toolbox(each) for each in made.panes)))
+            await asyncio.gather(*(self._connect(made, index) for index in range(len(made.panes))))
         except BaseException:
             self.limits.close(identifier)
             raise
@@ -363,6 +365,11 @@ class _Web:
         response = JSONResponse({"panes": [self._pane_head(made, index) for index in range(len(made.panes))]})
         response.headers.append("set-cookie", f"{COOKIE}={self.token}.{identifier}; Path=/; Secure; HttpOnly; SameSite=Strict")
         return response
+
+    async def _connect(self, made: Conversation, index: int) -> None:
+        """Connects one pane's tools and keeps its toolbox in the conversation at once, so that a
+        set-up given up part way still closes what it connected."""
+        made.toolboxes[index] = await self._toolbox(made.panes[index])
 
     async def _toolbox(self, shown: Pane) -> tools.Toolbox | None:
         if shown.package is None or not shown.package.servers:
@@ -631,6 +638,10 @@ def application(
 ) -> Starlette:
     """The service. It closes `provider` when it stops. `token` is the process's start token, a
     new random one unless a test gives its own."""
+    # The page says who runs the service, and no default could say it truly of whoever deploys
+    # it. With live chat off nobody can type, and the page leaves the sentence out.
+    if settings.live_chat and settings.operator is None:
+        raise SettingError("OPERATOR must be set while LIVE_CHAT is on")
     web = _Web(
         settings,
         ledger=ledger,

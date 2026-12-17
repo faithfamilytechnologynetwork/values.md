@@ -113,7 +113,9 @@ def test_a_connection_given_up_while_it_opens_closes_and_is_not_held(tmp_path, k
             holding: list[asyncio.Task] = []
             while not holding:
                 await asyncio.sleep(0)
-                holding = [task for task in asyncio.all_tasks() if task.get_coro().__qualname__ == "_Connection._hold"]
+                holding = [
+                    task for task in asyncio.all_tasks() if getattr(task.get_coro(), "__qualname__", None) == "_Connection._hold"
+                ]
             connecting.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await connecting
