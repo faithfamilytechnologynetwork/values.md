@@ -891,3 +891,117 @@ From Claude's second review, for phase 6 and the review:
   a message in that state.
 - The plan's settings have no `OPERATOR`: a deviation to record in the review, with no edit to
   the plan (the architect's decision).
+
+## 2026-12-17 — phase 6 (deployment, documentation and checks)
+
+### Tool servers connected at a pane's first turn (the architect's decision, 01:44 UTC)
+
+Commit `029e137`. `POST /api/conversation` had no limit of its own and opened a session with
+every server the chosen panes declared, and the daily cap counts calls, not connections. Now:
+- Setting up or replacing a conversation connects nothing. A pane's `Toolbox` is made at set-up
+  unconnected, and its head already says where questions may be sent, from the package.
+- `tools.connect()` is gone; `Toolbox.connect()` connects every remote server at once, and only
+  its first call does anything. The turn awaits it at the start of each pane's task, after the
+  limits admitted the turn, so a refused turn connects nothing. Each pane connects on its own
+  task, so a slow server holds up no other pane.
+- Connecting counts inside the turn's 240 seconds, and the admitted turn holds its places while
+  it connects (both told to the architect at 01:45; no reply, so built as said).
+- A turn given up while connecting (the visitor leaves) cancels `Toolbox.connect()`, which
+  closes everything it opened and returns only then. The turn's response releases the turn
+  after that, so the visitor's one-at-a-time slot is held until the connections are closed.
+  A connection that does not close is dropped at the connect deadline.
+- After a connection closes, its status says "its connection was closed." A server that had the
+  day's calls is shown as not available for the rest of the day before the first turn too.
+- "Not connected" with its reason is shown when the first turn finds out, in that turn's head.
+
+Tests: 13 new or rewritten (set-up and replacement connect nothing; a refused turn of each kind
+connects nothing; the first turn connects and the second reuses; an unreachable server is said
+by the first turn; a slow server holds up no other pane; an abandoned turn holds the visitor's
+turn and places until closed, then both conversations work; a server that never answers ends
+the abandoned turn at the connect deadline; connecting counts within the turn's deadline; a
+toolbox connects nothing until asked and only once; given up, it closes before it returns,
+also with one server connected and one silent; a connection that will not close is dropped).
+The old test of a set-up given up became the test of an abandoned first turn. 16 deliberate
+breaks, each failing on its own test, every file put back byte for byte: connected at set-up;
+connected before admission; never connected; every pane waiting for every pane's tools;
+connecting outside the deadline; connecting on every turn (seen by the toolbox, and by the
+conversation); given up, closing nothing; given up, returning before the close (seen by the
+toolbox, and by the turn); the turn released before its task is awaited; a dropped connection
+closed again; no deadline on closing; no reason after closing; a spent server said only once
+connected; a server not yet connected said to be not connected.
+
+This is a deviation from our spec's part 7 ("When a package with an `.mcp.json` is activated,
+the host connects each remote server it declares"), for the review, with the reason above. The
+standard does not require connecting at activation (H7 and its part 7 say what comes before a
+host first connects). `OPERATING.md` states the known limit that is left: a patient visitor
+can still open connections one after another without a model request; the off switch is the
+remedy.
+
+### The container, the documents and the checks
+
+- `reference/Dockerfile`: `python:3.14-slim` with uv 0.9.12 copied in; built from the
+  repository root; copies only what the service reads (`spec/checker`, `spec/prompts`,
+  `spec/schema`, `values/`, `reference/`'s project files and `values_host/`), so no local
+  environment or ledger can reach the image; `uv sync --locked --no-dev`; `HOST=0.0.0.0`,
+  `DATA_DIRECTORY=/data`.
+- `reference/start.sh` (a file the plan does not list): Railway mounts a volume owned by root,
+  and its documentation's answer is `RAILWAY_RUN_UID=0`, which would run the service as root.
+  Instead the container starts as root, makes the data directory the user `values`'s own, and
+  runs the service as that user with `setpriv`. So the plan's "runs `serve` as a user without
+  privileges" holds on Railway too.
+- `reference/README.md` and `reference/OPERATING.md`, with everything carried here from phases 4
+  and 5: the overrun past a limit with the live numbers; `secure_delete` and the journal; the
+  visitor rows; `counted_input` as an estimate; the transactions per request; `BODY_LIMIT`; the
+  offers read on every request; the known limit on connections; `OPERATOR` for the public
+  service; the H4 reading (README). A new test holds `OPERATING.md`'s table of settings to the
+  code: every variable, and every default. Seven breaks (a default changed in code only, seen
+  by an old test and by the new one; a setting, or the key, missing from the guide; a wrong
+  default; an unset setting given one; a wrong path) each fail.
+- `.github/workflows/checks.yml`: a second job, `reference`, on Python 3.14 (the container's),
+  runs the offline suite. `.codev/config.json`: build also syncs `reference/`; tests also run
+  the suite. `codev/resources/arch.md` (the opening, "Repository layout", "Checks porch runs")
+  and `arch-critical.md` (the tests fact; and the public-facing fact now names `reference/`,
+  which the plan did not list but is true by the standing order).
+- Read in Railway's documentation on 2026-12-17: a volume is mounted as root
+  (`RAILWAY_RUN_UID=0` suggested); a service with a volume has a short gap at each deployment;
+  the old deployment gets SIGTERM and 0 seconds by default
+  (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS`); variables can be sealed; a generated domain detects
+  its target port; watch paths are gitignore-style from `/`, one to a line; a workspace hard
+  limit takes the service offline. `PORT` is still not among the documented variables.
+
+### The private run (2026-12-17, 01:58 to 02:00 UTC)
+
+The image `values-host:phase6`, built from the working tree at `029e137` plus this phase's
+files, run under colima (Docker 29.5.2, linux/arm64) with `--memory 1g`, the project's key
+passed by name from the environment, `OPERATOR=the values.md project`, a commit given in
+`RAILWAY_GIT_COMMIT_SHA`, and a Docker volume at `/data`:
+- Without the key: "The service cannot start: TINKER_API_KEY is not set. The host needs the
+  provider's key to start." and exit 1. With a key and no `OPERATOR`: "OPERATOR must be set
+  while LIVE_CHAT is on", exit 1.
+- The service runs as uid 999 (`values`); the start-up log lists the four packages, Ansari with
+  its address, and the declared model.
+- One question ("What is the ruling on shortening the prayers while travelling?") through the
+  service's own API, as the page asks it: all four first panes answered. Before the turn the
+  Islam pane's head said "Questions in this pane may be sent to the tool server ansari, at
+  https://mcp.ansari.chat/mcp."; its first turn connected Ansari and called
+  `answer_islamic_question` once. Charged $0.0063, 24.7 seconds.
+- The log had the turn's line and nothing else: no word of the question or the replies, no
+  address (the visitor is a digest), and not the key (searched for).
+- Stopped, the volume's directory and file given to root (as Railway mounts one), started
+  again: the service again ran as uid 999 and owned the file, and the day, the service's total
+  ($0.0062568), the one visitor row and Ansari's one call were the same.
+- Memory: 62.0 MiB at rest, 68.6 MiB after the turn, 61.7 MiB after the restart. The spec's
+  arithmetic puts 50 conversations of five full panes at about 65 MB of text, so the 1 GB
+  instance has room.
+- The page, script and stylesheet the container served are byte for byte the repository's.
+
+The README's command on a fresh clone of this branch (`uv run --project reference python -m
+values_host serve` with a key and `OPERATOR`) installed the environment, started on
+127.0.0.1:8000, served the offers, and shut down cleanly.
+
+Tests: 622 offline tests pass, with `ResourceWarning` and unraisable exceptions as errors;
+`ruff check --select F,E9` is clean. Porch's new build and tests commands pass locally. The
+GitHub workflow's new job has not run yet: it runs on the pull request.
+
+**Not reviewed until phase 6's round:** `c3ceb61` (the layout, after phase 5's second round),
+`029e137` and this phase's commit.

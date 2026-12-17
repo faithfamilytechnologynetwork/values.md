@@ -4,11 +4,13 @@ value that cannot be used."""
 from __future__ import annotations
 
 import dataclasses
+import re
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from values_host.provider import KEY_VARIABLE
 from values_host.settings import REPOSITORY, SettingError, Settings
 
 # Every setting, the variable it is read from, a value to set it to, and what that reads as.
@@ -130,3 +132,30 @@ def test_a_default_the_environment_replaces_is_never_checked(tmp_path, monkeypat
     with pytest.raises(SettingError, match="COLLECTION"):
         Settings.from_environment({})
     assert Settings.from_environment({"COLLECTION": str(tmp_path)}).collection == tmp_path
+
+
+def _written(default: object) -> str:
+    """A default as it would be set in the environment."""
+    if isinstance(default, bool):
+        return "on" if default else "off"
+    if isinstance(default, float):
+        return format(default, "g")
+    return str(default)
+
+
+def test_the_operator_s_guide_gives_every_setting_with_its_default():
+    text = (REPOSITORY / "reference" / "OPERATING.md").read_text(encoding="utf-8")
+    start = text.index("\n## Settings\n")
+    table = text[start : text.index("\n## ", start + 1)]
+    rows = dict(re.findall(r"^\| `([A-Z_]+)` \| ([^|]+) \|", table, re.MULTILINE))
+    assert set(rows) == {variable for variable, _, _ in VARIABLES.values()} | {KEY_VARIABLE}
+    assert rows[KEY_VARIABLE] == "unset"
+    for field in dataclasses.fields(Settings):
+        cell = rows[VARIABLES[field.name][0]].strip()
+        if field.default is None:
+            assert cell == "unset", field.name
+        elif isinstance(field.default, Path):
+            assert cell.startswith(f"the repository's `{field.default.relative_to(REPOSITORY).as_posix()}/`"), field.name
+        else:
+            assert cell.split(";")[0] == f"`{_written(field.default)}`", field.name
+

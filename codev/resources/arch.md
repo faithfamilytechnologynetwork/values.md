@@ -1,7 +1,8 @@
 # Architecture
 
 This repository holds the values.md standard, the collection of value systems written to it,
-and the program that checks both. It holds no assistant, no loader and no model client.
+the program that checks both, and a reference host: a chatbot that loads the collection and runs
+it as a public web service. Nothing in `spec/` or `values/` depends on the host.
 
 ## Repository layout
 
@@ -12,8 +13,13 @@ and the program that checks both. It holds no assistant, no loader and no model 
 - `values/` is the collection: one folder per value system, each with `VALUES.md` at its root.
 - `codev/` holds the development records. `.codev/config.json` holds the porch checks.
   Consultation records and builder thread files are ignored by git and stay off the branch.
-- A reference implementation is planned under `reference/` and is a separate project. Nothing
-  in `spec/` or `values/` depends on it.
+- `reference/` is the reference host, a Python project of its own (`values_host`), managed
+  with `uv`. It installs the checker editable from `../spec/checker`, because the checker finds
+  `spec/prompts` and `spec/schema` beside itself, and reads the collection from `values/`; it
+  keeps no copy of a package, schema or prompt text. `reference/Dockerfile` builds it with the
+  repository's root as the context, and `reference/OPERATING.md` is the operator's guide. Its
+  tests are pytest, offline: network sockets and name lookups are blocked, and the tests that
+  reach the real provider or tool server are marked `live` and left out unless asked for.
 
 ## Single sources of truth
 
@@ -98,10 +104,12 @@ specification.
 
 ## Checks porch runs
 
-`.codev/config.json` points porch's build check at `uv sync` for the checker and its tests
-check at four commands in sequence: `fixtures`, `selftest`, `consistency`, `check values/`.
-The repository has no `npm` scripts. `.github/workflows/checks.yml` runs the same four
-commands on every pull request and on pushes to `main`.
+`.codev/config.json` points porch's build check at `uv sync` for the checker and for
+`reference/`, and its tests check at five commands in sequence: `fixtures`, `selftest`,
+`consistency`, `check values/`, and the reference host's offline pytest suite. The repository
+has no `npm` scripts. `.github/workflows/checks.yml` runs the same commands on every pull
+request and on pushes to `main`: the four checker commands in one job, and the reference
+host's tests in another, on the Python its container runs.
 
 ## Licences
 
