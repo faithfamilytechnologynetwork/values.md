@@ -75,10 +75,10 @@ Offline, by the adapter's tests:
   through `sh -c` for a startup, a resume, a user message and the preamble. The working,
   transcript and package directories are unchanged afterwards. `uv`'s own cache is outside the
   check, and the README says so. [`check_hook_writes_nothing`] (Phases 1 to 3)
-- [ ] **SC 15: the tests run in porch's tests check and in the GitHub workflow, beside the
+- [x] **SC 15: the tests run in porch's tests check and in the GitHub workflow, beside the
   existing four, and pass with the network blocked.** Porch: run at every phase and for this
-  review. The GitHub workflow has the step, but it runs only on pull requests and pushes to
-  main, so its first run is on this pull request. The network is blocked in the test process
+  review. GitHub: the workflow's first run on this branch, on pull request 8 at `5a17144`,
+  passed on Ubuntu, and the adapter's step printed "all 25 checks passed". The network is blocked in the test process
   and in every subprocess the tests start with `run_module`. The checks that run the exact
   printed command cannot add the block. They rely on `--offline` and on the adapter having no
   network code. (Phase 1)
