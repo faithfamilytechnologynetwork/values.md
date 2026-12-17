@@ -4,7 +4,8 @@ each tool server. They are kept in SQLite in the data directory, so a restart ke
 A day is a calendar day in UTC. Each day has a random key of its own, and a visitor's network
 address is kept only in its stored form: a keyed digest of the address with that key. At the
 first use of the ledger after midnight UTC, the previous day's key, totals and counts are
-deleted, so the stored form of an address changes and no day is linked to another.
+deleted, and SQLite overwrites what it deletes, so the stored form of an address changes and no
+day is linked to another.
 
 Before each model request the most it could cost is reserved against both totals: its size by
 the host's count at the input price, and the limit on a reply at the output price. A
@@ -126,6 +127,12 @@ class Ledger:
         self._lock = threading.Lock()
         # Transactions are begun and ended here, not by the module.
         self._db = sqlite3.connect(directory / FILE, isolation_level=None)
+        # What is deleted is overwritten, so the day before's key and stored forms are not left
+        # in the file's free space when the day ends.
+        (overwrites,) = self._db.execute("PRAGMA secure_delete = ON").fetchone()
+        if overwrites != 1:
+            self._db.close()
+            raise LedgerError("this SQLite cannot overwrite what it deletes (PRAGMA secure_delete)")
         self._db.executescript(_SCHEMA)
 
     def close(self) -> None:

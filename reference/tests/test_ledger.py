@@ -161,6 +161,27 @@ def test_at_midnight_utc_both_totals_start_again_and_the_stored_form_of_an_addre
     assert rows["visitor"] == rows["tool"] == []
 
 
+def test_the_day_before_s_key_and_stored_forms_are_not_left_in_the_ledger_s_files(tmp_path, opened):
+    now = clock(23, 59)
+    book = opened(_settings(tmp_path), now)
+    addresses = (ADDRESS, OTHER, "203.0.113.3")
+    forms = [book.visitor(address).encode() for address in addresses]
+    for address in addresses:
+        book.settle(book.reserve(address, Decimal("0.01")), Usage(100, 0, 10))
+    (key,) = [row[1] for row in _rows(tmp_path)["day"]]
+
+    def written() -> bytes:
+        return b"".join(path.read_bytes() for path in tmp_path.iterdir())
+
+    # The search finds them while the day lasts.
+    assert key in written()
+    assert all(form in written() for form in forms)
+    now.advance(minutes=2)
+    book.visitor(ADDRESS)
+    assert key not in written()
+    assert not any(form in written() for form in forms)
+
+
 def test_a_reservation_from_a_day_that_has_ended_changes_nothing_today(tmp_path, opened):
     now = clock(23, 59)
     book = opened(_settings(tmp_path), now)

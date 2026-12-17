@@ -620,3 +620,17 @@ timer touches the ledger so the day's key goes at midnight; the address from
 thread.
 
 544 offline tests pass. 40 deliberate breaks each failed and were put back.
+
+### Phase 4 review, iteration 2
+
+Gemini skipped (quota), Claude approved, Codex asked for one change, which is taken: deleting the
+day before's rows left the stored forms of addresses in the file's free pages (checked: the
+digest was found in the file after midnight, the key was not). The ledger now sets
+`PRAGMA secure_delete = ON` and fails at start if SQLite does not take it. A test searches the
+data directory's bytes for the key and the stored forms, before midnight (found) and after (gone).
+From Claude's notes: the log's docstring says a turn past midnight is charged in full, and the
+test of failing tools asserts which calls were counted. For phase 5's list: a few SQLite
+transactions per request build, on the loop's thread. For `OPERATING.md`: the rollback journal is
+deleted after each transaction, and what a deleted file leaves on the disk is beyond the host.
+
+545 offline tests pass. 42 deliberate breaks each failed and were put back.

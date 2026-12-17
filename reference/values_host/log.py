@@ -5,7 +5,9 @@ A turn's line has the time it began, the visitor's stored form, how long it took
 charged and, for each pane, its kind and package, how it ended, the token counts the provider
 reported, the same requests' input by the host's count, their cost and the number of tool
 calls. The counts and the cost are those of the requests that were answered: what the turn was
-charged also keeps the reservation of each request that reported nothing. How a pane ended is
+charged also keeps the reservation of each request that reported nothing. A turn that runs past
+midnight UTC is charged in full, though what its requests cost before midnight is in no total
+once the day before's totals are deleted. How a pane ended is
 a word, not the reason it showed, because a provider's refusal can repeat what was sent. A
 package's line has its declared servers, with their addresses, and its declared models.
 

@@ -186,7 +186,8 @@ def test_a_tool_that_reports_an_error_is_reported_as_failed(tmp_path):
     async def main():
         async with tool_server("http") as server:
             package = tool_package(tmp_path, {"stand-in": {"url": server.url}})
-            toolbox = await tools.connect(package, QUICK, network_for(server).backend(), quota=standins.Uncounted())
+            quota = standins.Uncounted()
+            toolbox = await tools.connect(package, QUICK, network_for(server).backend(), quota=quota)
             try:
                 return [
                     await toolbox.call(ToolCall("call-1", "fail", "{}")),
@@ -194,12 +195,15 @@ def test_a_tool_that_reports_an_error_is_reported_as_failed(tmp_path):
                     await toolbox.call(ToolCall("call-3", "look_up", "[1, 2]")),
                     await toolbox.call(ToolCall("call-4", "invented", "{}")),
                     await toolbox.call(ToolCall("call-5", "look_up", "{}")),
-                ], server.calls
+                ], server.calls, quota.taken, server.url
             finally:
                 await toolbox.aclose()
 
-    uses, calls = asyncio.run(main())
+    uses, calls, taken, url = asyncio.run(main())
     assert all(use.failed for use in uses)
+    # The calls sent to the server are counted against its daily number, by its address; the
+    # three refused before they were sent are not.
+    assert taken == [url, url]
     fail, not_json, not_object, invented, missing = (use.result for use in uses)
     # The SDK's server sends its own words for an error in a tool, not the error's.
     assert fail == "The tool reported an error: Error executing tool fail"
