@@ -1,7 +1,7 @@
 id: '5'
 title: claude-code-prompt-adapter-inj
 protocol: spir
-phase: implement
+phase: review
 plan_phases:
   - id: phase_1
     title: Package reading and the wrapper at a session start
@@ -14,8 +14,8 @@ plan_phases:
     status: complete
   - id: phase_4
     title: README and the live checks
-    status: in_progress
-current_plan_phase: phase_4
+    status: complete
+current_plan_phase: null
 gates:
   spec-approval:
     status: approved
@@ -32,11 +32,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-16T21:40:49.527Z'
-updated_at: '2026-12-17T01:52:32.641Z'
+updated_at: '2026-12-17T01:52:45.345Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-17T00:54:32.732Z'
@@ -47,3 +47,5 @@ context_refreshes:
   - boundary: plan-phase:phase_4
     offered_at: '2026-12-17T01:37:15.528Z'
     acknowledged_at: '2026-12-17T01:38:05.556Z'
+  - boundary: enter:review
+    offered_at: '2026-12-17T01:52:45.239Z'
