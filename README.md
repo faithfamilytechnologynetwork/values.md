@@ -37,6 +37,7 @@ optional for an author.
 | [`spec/`](spec/) | Also the schemas, the three texts a host injects, and the fixtures. [`spec/README.md`](spec/README.md) is the index. |
 | [`values/`](values/) | The collection of value systems, one folder each. The first four are examples: [`plain-speaking`](values/plain-speaking/), [`example-principled-pluralism`](values/example-principled-pluralism/), [`example-islam`](values/example-islam/) and [`example-roman-catholic`](values/example-roman-catholic/). The three whose names begin `example-` are illustrations, and each says that it is not endorsed. |
 | [`spec/checker/`](spec/checker/) | A small Python program that applies the standard's validity rules to a package. |
+| [`claude-code-adapter/`](claude-code-adapter/) | Hooks that place a package's prompt and reminder in a Claude Code conversation. |
 
 ## Checking a package
 

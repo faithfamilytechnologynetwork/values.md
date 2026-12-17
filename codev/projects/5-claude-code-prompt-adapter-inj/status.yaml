@@ -1,0 +1,61 @@
+id: '5'
+title: claude-code-prompt-adapter-inj
+protocol: spir
+phase: review
+plan_phases:
+  - id: phase_1
+    title: Package reading and the wrapper at a session start
+    status: complete
+  - id: phase_2
+    title: The reminder at a user message
+    status: complete
+  - id: phase_3
+    title: Several value systems and the printed configuration
+    status: complete
+  - id: phase_4
+    title: README and the live checks
+    status: complete
+current_plan_phase: null
+gates:
+  spec-approval:
+    status: approved
+    requested_at: '2026-12-16T22:11:03.934Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: Gemini quota reached (resets in 24h32m55s, by the provider''s message)'
+    approved_at: '2026-12-16T22:31:58.237Z'
+  plan-approval:
+    status: approved
+    requested_at: '2026-12-16T22:43:57.993Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: Gemini quota reached (resets in 23h54m14s, by the provider''s message)'
+    approved_at: '2026-12-17T00:43:44.008Z'
+  pr:
+    status: pending
+    requested_at: '2026-12-17T02:08:55.260Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: Gemini quota reached (resets in 20h28m8s, by the provider''s message)'
+    pr: 8
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+opt_in_reviews: true
+started_at: '2026-12-16T21:40:49.527Z'
+updated_at: '2026-12-17T02:08:55.352Z'
+context_refreshes:
+  - boundary: plan-phase:phase_2
+    offered_at: '2026-12-17T00:54:32.732Z'
+    acknowledged_at: '2026-12-17T00:55:21.759Z'
+  - boundary: plan-phase:phase_3
+    offered_at: '2026-12-17T01:13:53.921Z'
+    acknowledged_at: '2026-12-17T01:14:42.843Z'
+  - boundary: plan-phase:phase_4
+    offered_at: '2026-12-17T01:37:15.528Z'
+    acknowledged_at: '2026-12-17T01:38:05.556Z'
+  - boundary: enter:review
+    offered_at: '2026-12-17T01:52:45.239Z'
+    acknowledged_at: '2026-12-17T01:53:34.756Z'
+pr_history:
+  - phase: review
+    pr_number: 8
+    branch: builder/spir-5
+    created_at: '2026-12-17T02:01:32.307Z'
+pr_ready_for_human: true

@@ -12,10 +12,10 @@
   "porch": {
     "checks": {
       "build": {
-        "command": "uv sync --project spec/checker --locked"
+        "command": "uv sync --project spec/checker --locked && uv sync --project claude-code-adapter --locked"
       },
       "tests": {
-        "command": "uv run --project spec/checker python -m values_checker fixtures && uv run --project spec/checker python -m values_checker selftest && uv run --project spec/checker python -m values_checker consistency && uv run --project spec/checker python -m values_checker check values/"
+        "command": "uv run --project spec/checker python -m values_checker fixtures && uv run --project spec/checker python -m values_checker selftest && uv run --project spec/checker python -m values_checker consistency && uv run --project spec/checker python -m values_checker check values/ && uv run --project claude-code-adapter python -m claude_code_adapter test"
       }
     }
   }
