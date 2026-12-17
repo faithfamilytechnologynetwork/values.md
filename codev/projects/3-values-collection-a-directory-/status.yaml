@@ -1,7 +1,7 @@
 id: '3'
 title: values-collection-a-directory-
 protocol: spir
-phase: implement
+phase: review
 plan_phases:
   - id: phase_1
     title: Collection rules and the submission check
@@ -17,8 +17,8 @@ plan_phases:
     status: complete
   - id: phase_5
     title: Policy, contributing guide and pull request template
-    status: in_progress
-current_plan_phase: phase_5
+    status: complete
+current_plan_phase: null
 gates:
   spec-approval:
     status: approved
@@ -33,8 +33,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 2
-build_complete: true
+iteration: 1
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_5
@@ -54,7 +54,7 @@ history:
         file: >-
           /Users/mwk/Development/faithfamilytechnologynetwork/values.md/.builders/spir-3/codev/projects/3-values-collection-a-directory-/3-phase_5-iter1-claude.txt
 started_at: '2026-11-21T05:17:11.578Z'
-updated_at: '2026-12-17T00:19:51.873Z'
+updated_at: '2026-12-17T00:33:49.780Z'
 context_refreshes:
   - boundary: enter:implement
     offered_at: '2026-12-16T22:04:26.515Z'
@@ -71,3 +71,5 @@ context_refreshes:
   - boundary: plan-phase:phase_5
     offered_at: '2026-12-16T23:43:44.776Z'
     acknowledged_at: '2026-12-16T23:44:33.196Z'
+  - boundary: enter:review
+    offered_at: '2026-12-17T00:33:49.658Z'
