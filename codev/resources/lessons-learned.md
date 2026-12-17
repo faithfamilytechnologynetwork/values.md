@@ -16,7 +16,8 @@ Durable engineering lessons from work in this repository. Each one names what it
   regard to case" and "on one line" each had two defensible readings until they were fixed.
 - Give a second implementer the text and nothing else. Two agents with only the specification
   reproduced the renderings byte for byte, and the doubts they listed pointed at the passages
-  that needed tightening.
+  that needed tightening. A cold reader tests only the version it was given, so run it again,
+  from the committed tree, after the text or its rules change.
 
 ## Tests that can fail
 
@@ -28,6 +29,15 @@ Durable engineering lessons from work in this repository. Each one names what it
   from the normative texts, and two were typed by hand first.
 - An entry that is a directory where a file is expected, or the reverse, is a class of input
   to test for every file a rule reads. Two review rounds in a row each found another one.
+- [From 3] Break a check the way it is most likely to be wrong, not only the way it was
+  written to catch: a check for a link to the policy passed a link to any existing file until
+  a deliberate break pointed it elsewhere. Applies to any check that matches loosely (exists,
+  contains); not to one comparing exact values. Came from something that went wrong.
+- [From 3] A test that compares a committed, generated file with a fresh generation fails
+  every pull request that may not touch that file. Keep the file current where it is written,
+  and test the generator. Applies when submitters may not edit a generated file; not when each
+  change regenerates it in the same pull request. Came from something that went right: two
+  plan reviewers caught it before it was built.
 
 ## Outside tools and sources
 
@@ -41,6 +51,14 @@ Durable engineering lessons from work in this repository. Each one names what it
 - A redistributed public-domain transcription may follow a later printing than its title page
   suggests. Compare the text against sibling editions before bundling it, and check the
   distributor's terms on using its name.
+- [From 3] Install a package in a product before relying on a standard's "other hosts ignore
+  these files": Claude Code loaded a hook from a folder the standard calls valid. Applies when
+  a collection lists packages a product installs. Came from something that went right: a trial
+  run before the policy was finished.
+- [From 3] Judge a branch's changes against `main...HEAD`, the merge base. Once `main` moves
+  on, `main HEAD` also reports paths the branch never touched. Applies to any check over a
+  branch's changed paths; on GitHub's merge commit, `HEAD^1 HEAD` already starts at the base.
+  Came from something that went wrong, caught in review.
 
 ## Working with reviewers
 
@@ -53,6 +71,11 @@ Durable engineering lessons from work in this repository. Each one names what it
   document so the pull request reviewer knows where to look.
 - Read the whole of a tool's task output before running it again. A second request can
   acknowledge the first and its instructions are gone.
+- [From 3] A decision taken after a gate is invisible to reviewers until a tracked file
+  records it. Record it when it lands, in the commit message or a tracked note, or a reviewer
+  will rightly report the change as unapproved. Applies to any rule or scope added after spec
+  or plan approval. Came from something that went wrong: a reviewer refused a rule the
+  architect had approved in messages.
 
 ## Public repository hygiene
 
