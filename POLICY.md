@@ -62,7 +62,7 @@ A failed rule is reported by its identifier, with a sentence saying what is wron
 | C3 | Its `.mcp.json`, if it has one, declares no local server. |
 | C4 | Every file in it is UTF-8 text, and its files come to no more than 10 MB together. |
 | C5 | Its name does not begin `example-`. |
-| C6 | At its top level it holds nothing but `VALUES.md`, `README.md`, `.mcp.json`, `skills/` and `references/`. |
+| C6 | At its top level it holds nothing but `VALUES.md`, `README.md`, `LICENSE`, `NOTICE`, `.mcp.json`, `skills/` and `references/`. |
 
 How they are read:
 
@@ -74,7 +74,9 @@ How they are read:
 - **A licence** is compared exactly, case included, with the spellings in the list under
   [Licences](#licences). `mit` is refused, and the message names `MIT`.
 - **Nothing else at the top level** (C6). Entries are compared by name, exactly, case
-  included, so `readme.md` is refused. C6 is the collection's own rule and not a change to the
+  included, so `readme.md` and `LICENSE.md` are refused. `LICENSE` and `NOTICE` are there for
+  a licence's text and notices, which a licence such as Apache-2.0 asks to be passed on, and
+  C4 applies to them as to any file. C6 is the collection's own rule and not a change to the
   standard, whose part 1 lets a package folder carry files for one product. Claude Code loads
   the hooks, commands, agents and output styles it finds in a plugin folder, and a hook runs
   commands on the user's machine. Every package here installs in Claude Code from this

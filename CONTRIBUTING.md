@@ -58,7 +58,9 @@ What else to know, with the part of [the standard](spec/specification.md) that s
   Step 5 says what tools, skills and texts need here. A README is required only when the
   package declares a server.
 - **Nothing else** goes at the top of the folder (rule C6): only `VALUES.md`, `README.md`,
-  `.mcp.json`, `skills/` and `references/`, spelt exactly so. The standard allows files for
+  `LICENSE`, `NOTICE`, `.mcp.json`, `skills/` and `references/`, spelt exactly so. `LICENSE`
+  and `NOTICE` hold a licence's text and notices, if your licence asks you to pass them on;
+  `LICENSE.md` would be refused. The standard allows files for
   one product, such as Claude Code's `hooks/` or `.claude-plugin/plugin.json`, but this
   collection refuses them, because Claude Code would load them and a hook runs commands.
 - **Every file** is UTF-8 text, with no image, archive or other binary file, and the files

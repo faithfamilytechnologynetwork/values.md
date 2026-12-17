@@ -19,9 +19,12 @@ from values_browser.settings import Settings
 
 README_FILE = "README.md"
 REFERENCES_DIR = "references"
+# A licence's text and its notices, which a licence such as Apache-2.0 asks a redistributor to
+# pass on. They mean nothing to Claude Code.
+LICENCE_FILES = ("LICENSE", "NOTICE")
 # Rule C6: the only entries a package may hold at its top level, in the order a message names
 # them. Compared exactly, case included, by name.
-TOP_LEVEL_ENTRIES = (rules.FILE_NAME, README_FILE, rules.MCP_FILE, skills.SKILLS_DIR, REFERENCES_DIR)
+TOP_LEVEL_ENTRIES = (rules.FILE_NAME, README_FILE, *LICENCE_FILES, rules.MCP_FILE, skills.SKILLS_DIR, REFERENCES_DIR)
 
 
 @dataclass(frozen=True)
@@ -169,10 +172,10 @@ def _c5(frontmatter: dict) -> list[Failure]:
 
 
 def _c6(folder: Path) -> list[Failure]:
-    """Nothing at the top level but the five entries the collection allows. A product's own
+    """Nothing at the top level but the seven entries the collection allows. A product's own
     files, such as Claude Code's hooks, commands, agents and output styles, are refused, since
     Claude Code loads them from a package installed from the collection's marketplace."""
-    allowed = f"{rules.FILE_NAME}, {README_FILE}, {rules.MCP_FILE}, {skills.SKILLS_DIR}/ and {REFERENCES_DIR}/"
+    allowed = f"{rules.FILE_NAME}, {README_FILE}, {', '.join(LICENCE_FILES)}, {rules.MCP_FILE}, {skills.SKILLS_DIR}/ and {REFERENCES_DIR}/"
     return [
         Failure("C6:entry-not-allowed", f"it holds {name!r} at its top level, and a package may hold only {allowed} there")
         for name in sorted(os.listdir(folder))
