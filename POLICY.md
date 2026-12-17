@@ -62,6 +62,7 @@ A failed rule is reported by its identifier, with a sentence saying what is wron
 | C3 | Its `.mcp.json`, if it has one, declares no local server. |
 | C4 | Every file in it is UTF-8 text, and its files come to no more than 10 MB together. |
 | C5 | Its name does not begin `example-`. |
+| C6 | At its top level it holds nothing but `VALUES.md`, `README.md`, `.mcp.json`, `skills/` and `references/`. |
 
 How they are read:
 
@@ -72,14 +73,21 @@ How they are read:
   public-domain translation of a scripture.
 - **A licence** is compared exactly, case included, with the spellings in the list under
   [Licences](#licences). `mit` is refused, and the message names `MIT`.
-- **C2 to C5 wait for C1.** A package that fails C1 is reported for C1 alone, with the
+- **Nothing else at the top level** (C6). Entries are compared by name, exactly, case
+  included, so `readme.md` is refused. C6 is the collection's own rule and not a change to the
+  standard, whose part 1 lets a package folder carry files for one product. Claude Code loads
+  the hooks, commands, agents and output styles it finds in a plugin folder, and a hook runs
+  commands on the user's machine. Every package here installs in Claude Code from this
+  repository, so the collection lists none that carries such files, as it lists none with a
+  local server.
+- **C2 to C6 wait for C1.** A package that fails C1 is reported for C1 alone, with the
   standard's own failures beneath it. The other rules are reported once C1 passes.
 - **A `.mcp.json` nested too deeply** for the standard's checker to read stops the check with
   no verdict for any package, and the pull request fails.
 
 The four packages that were in `values/` from the start are the standard's own examples:
 `plain-speaking`, `example-principled-pluralism`, `example-islam` and
-`example-roman-catholic`. C2 and C5 are not applied to them. C1, C3 and C4 are.
+`example-roman-catholic`. C2 and C5 are not applied to them. C1, C3, C4 and C6 are.
 `plain-speaking` is the standard's smallest valid file, so it has neither `version` nor
 `license`. The website labels each one as an example from the standard and says that the
 collection checked no statement for it.

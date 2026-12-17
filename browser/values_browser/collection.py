@@ -1,7 +1,7 @@
-"""The collection rules, C1 to C5: what this collection asks of a package beyond the standard.
+"""The collection rules, C1 to C6: what this collection asks of a package beyond the standard.
 
 The rules are the collection's own and not part of the standard. C1 is the standard's own
-verdict, from its checker. C2 to C5 are judged only for a package the checker finds valid, so
+verdict, from its checker. C2 to C6 are judged only for a package the checker finds valid, so
 a submitter sees them once C1 passes. C2 and C5 are not applied to the standard's examples,
 which the settings name.
 """
@@ -13,9 +13,15 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from values_checker import rules
+from values_checker import rules, skills
 
 from values_browser.settings import Settings
+
+README_FILE = "README.md"
+REFERENCES_DIR = "references"
+# Rule C6: the only entries a package may hold at its top level, in the order a message names
+# them. Compared exactly, case included, by name.
+TOP_LEVEL_ENTRIES = (rules.FILE_NAME, README_FILE, rules.MCP_FILE, skills.SKILLS_DIR, REFERENCES_DIR)
 
 
 @dataclass(frozen=True)
@@ -58,7 +64,7 @@ class Verdict:
 
 
 def judge(collection: Path, settings: Settings) -> Verdict:
-    """Applies C1 to C5 to every package folder in the collection, in order of folder name."""
+    """Applies C1 to C6 to every package folder in the collection, in order of folder name."""
     try:
         reports = rules.check_collection(collection)
     except rules.CouldNotJudge as reason:
@@ -73,6 +79,7 @@ def judge(collection: Path, settings: Settings) -> Verdict:
                 + _c3(collection / folder)
                 + _c4(collection / folder, settings)
                 + ([] if example else _c5(report.frontmatter))
+                + _c6(collection / folder)
             )
         packages[folder] = Judgement(report, failures)
     return Verdict(packages=packages)
@@ -159,3 +166,15 @@ def _c5(frontmatter: dict) -> list[Failure]:
     if frontmatter["name"].startswith("example-"):
         return [Failure("C5:example-prefix", f"the name {frontmatter['name']!r} begins example-, which is kept for the standard's own examples")]
     return []
+
+
+def _c6(folder: Path) -> list[Failure]:
+    """Nothing at the top level but the five entries the collection allows. A product's own
+    files, such as Claude Code's hooks, commands, agents and output styles, are refused, since
+    Claude Code loads them from a package installed from the collection's marketplace."""
+    allowed = f"{rules.FILE_NAME}, {README_FILE}, {rules.MCP_FILE}, {skills.SKILLS_DIR}/ and {REFERENCES_DIR}/"
+    return [
+        Failure("C6:entry-not-allowed", f"it holds {name!r} at its top level, and a package may hold only {allowed} there")
+        for name in sorted(os.listdir(folder))
+        if name not in TOP_LEVEL_ENTRIES
+    ]

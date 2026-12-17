@@ -62,18 +62,30 @@ not part of the standard. A package is accepted only if:
 | C3 | Its `.mcp.json`, if it has one, declares no local server: no server with a `command`. |
 | C4 | Every file in it is UTF-8 text, and its files come to no more than 10 MB together. |
 | C5 | Its name does not begin `example-`. |
+| C6 | At its top level it holds nothing but `VALUES.md`, `README.md`, `.mcp.json`, `skills/` and `references/`. |
 
 How they are read:
 
-- C2 to C5 are judged only for a package that passes C1. A package the checker refuses is
+- C2 to C6 are judged only for a package that passes C1. A package the checker refuses is
   reported for C1 alone, with the checker's own failures beneath it.
 - C2 and C5 are not applied to the standard's own examples, which `settings.toml` names. C1,
-  C3 and C4 are.
+  C3, C4 and C6 are.
 - Licences are compared exactly, case included, against the SPDX spellings in
   `settings.toml`. `mit` is refused, and the message names `MIT`.
 - "UTF-8 text" means a file whose bytes decode as UTF-8 with no errors and hold no NUL byte.
 - "10 MB" means 10,000,000 bytes: the sizes of every file in the package folder added up, at
   any depth, hidden files included.
+- C6 compares the names of the entries directly inside the package folder, exactly, case
+  included, and looks at nothing else: `readme.md` is refused, and so is any hidden file but
+  `.mcp.json`. Each entry it refuses is reported on its own line. It is the collection's own
+  rule: the standard lets a package folder carry files for one product. The reason is
+  Claude Code. Its plugin reference says that without a manifest "Claude Code loads the
+  components it finds in the standard layout", which includes `hooks/hooks.json`,
+  `commands/`, `agents/`, `output-styles/` and `bin/`, and its hooks reference says a command
+  hook will "run a shell command" (documented, read on 2026-12-17). A package with a
+  `hooks/hooks.json`, added to a copy of this collection and installed from the marketplace
+  in Claude Code 2.1.351, was listed with its hook (observed on 2026-12-17). Whether the hook
+  then runs in a session was not tried.
 
 ## The one-folder rule
 

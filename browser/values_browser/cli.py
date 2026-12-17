@@ -38,7 +38,7 @@ def _show(label: str, judgement: collection_module.Judgement, err: bool = False)
 def check(
     collection: Annotated[Path, typer.Argument(help="A collection of package folders, such as values/.")],
 ) -> None:
-    """Apply the standard's checks and the collection rules, C1 to C5, to every package in a
+    """Apply the standard's checks and the collection rules, C1 to C6, to every package in a
     collection. Exits 0 when every package is accepted, 1 when any is refused, and 2 when the
     collection could not be judged or the path is not a collection."""
     if not collection.is_dir():

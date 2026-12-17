@@ -22,14 +22,12 @@ from urllib.parse import quote
 from values_checker import reading, rules, skills
 
 from values_browser import changes
-from values_browser.collection import declared_servers
+from values_browser.collection import README_FILE, REFERENCES_DIR, declared_servers
 from values_browser.settings import Settings
 
 # Package pages sit under this path of the site, and the packages under this folder of the
 # repository.
 PACKAGES_DIR = changes.COLLECTION
-README_FILE = "README.md"
-REFERENCES_DIR = "references"
 # A skill's file, in the order the checker looks for it (`skills._skill_codes`): `skill.md`
 # only when there is no `SKILL.md`.
 SKILL_FILES = ("SKILL.md", "skill.md")

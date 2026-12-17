@@ -33,10 +33,12 @@ FIXTURES_DIR = BROWSER_DIR / "fixtures"
 RULE_FIXTURES = FIXTURES_DIR / "rules"
 SITE_FIXTURE = FIXTURES_DIR / "site"
 STANDARD_FIXTURES = REPO_ROOT / "spec" / "fixtures"
+# Beside each valid fixture of the standard: the texts it renders to, not part of the package.
+EXPECTED_DIR = "expected"
 VALUES_DIR = REPO_ROOT / "values"
 CHECKS_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "checks.yml"
 PUBLISH_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "publish.yml"
-COLLECTION_RULES = ("C1", "C2", "C3", "C4", "C5")
+COLLECTION_RULES = ("C1", "C2", "C3", "C4", "C5", "C6")
 
 
 def _command(*arguments: str, given: bytes | None = None) -> subprocess.CompletedProcess:
@@ -646,7 +648,9 @@ def core_shown() -> list[str]:
 def standard_valid_fixtures() -> list[str]:
     """Each valid package among the standard's fixtures builds on its own, listed as an
     example so that C2 and C5 do not apply, and its page shows its body and core exactly. A
-    fixture that C3 or C4 refuses is skipped, and the skipped names are printed."""
+    folder fixture is copied without its `expected/` folder, which holds the standard's
+    expected renderings and is not part of the package. A fixture that C3, C4 or C6 refuses is
+    skipped, and the skipped names are printed."""
     found = []
     manifest = json.loads((STANDARD_FIXTURES / "fixtures.json").read_text(encoding="utf-8"))
     entries = [entry for entry in manifest["fixtures"] if entry["scope"] in ("file", "folder") and entry.get("outcome") == "valid"]
@@ -661,11 +665,11 @@ def standard_valid_fixtures() -> list[str]:
             package.mkdir(parents=True)
             shutil.copyfile(source, package / "VALUES.md")
         else:
-            shutil.copytree(source, package, symlinks=True)
+            shutil.copytree(source, package, symlinks=True, ignore=lambda directory, names: [EXPECTED_DIR] if Path(directory) == source else [])
         verdict = site.build(work / "collection", work / "site", dataclasses.replace(settings.load(), examples=(name,)))
         if not verdict.accepted:
             broken = ["C1"] if verdict.not_judged is not None else verdict.packages[name].rules
-            if set(broken) <= {"C3", "C4"}:
+            if set(broken) <= {"C3", "C4", "C6"}:
                 skipped.append(f"{entry['path']} ({', '.join(broken)})")
             else:
                 found.append(f"{entry['path']}: refused for {broken}")
@@ -678,7 +682,7 @@ def standard_valid_fixtures() -> list[str]:
     if not built["file"] or not built["folder"]:
         found.append(f"built {built} of the standard's valid fixtures, expected some of each scope")
     print(f"standard_valid_fixtures: built {built['file']} file and {built['folder']} folder fixtures; "
-          f"skipped {len(skipped)}, refused by C3 or C4: {'; '.join(skipped) or 'none'}")
+          f"skipped {len(skipped)}, refused by C3, C4 or C6: {'; '.join(skipped) or 'none'}")
     return found
 
 
