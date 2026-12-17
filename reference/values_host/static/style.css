@@ -1,0 +1,271 @@
+:root {
+  color-scheme: light dark;
+  --line: #8886;
+  --soft: #8881;
+  --gap: 0.75rem;
+  font-family: system-ui, sans-serif;
+  line-height: 1.45;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 110rem;
+  padding: var(--gap);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+h1 {
+  font-size: 1.35rem;
+  margin: 0 0 0.25rem;
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.25rem;
+}
+
+h3 {
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+p {
+  margin: 0.25rem 0;
+}
+
+/* Everything from a package, a model or a tool keeps its line breaks. */
+.pane p,
+.pane pre,
+.pane li,
+.details dd,
+.details li,
+.status {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  font: 0.85rem ui-monospace, monospace;
+  margin: 0.25rem 0;
+  padding: 0.5rem;
+  background: var(--soft);
+  border-radius: 4px;
+}
+
+/* The panes sit side by side. */
+.window {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.panes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(17rem, 1fr);
+  gap: var(--gap);
+  overflow-x: auto;
+}
+
+.pane {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: var(--gap);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.pane-head {
+  font-size: 0.85rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.5rem;
+}
+
+.pane-head .tools {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.pane-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.sent-view {
+  font-size: 0.85rem;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  padding: 0.5rem;
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.message .who,
+.label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.message.user {
+  background: var(--soft);
+  border-radius: 4px;
+  padding: 0.25rem 0.5rem;
+}
+
+.notice,
+.gives-up,
+.pending {
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+.stopped,
+.tool.failed summary {
+  color: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  .stopped,
+  .tool.failed summary {
+    color: #f2b8b5;
+  }
+}
+
+.tool {
+  font-size: 0.85rem;
+}
+
+/* The choice of panes, and what is shown before one is added. */
+.chooser,
+.notices {
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+
+.choose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.choose select {
+  max-width: 100%;
+}
+
+.details dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+.details dt {
+  font-weight: 600;
+}
+
+.details dd {
+  margin: 0;
+}
+
+.details ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.notices {
+  font-size: 0.9rem;
+}
+
+.status:empty {
+  display: none;
+}
+
+.status {
+  font-weight: 600;
+}
+
+/* The message box stays in reach at the bottom of the window. It is sticky and the last thing on
+   the page, so at the page's end it sits below everything else and covers nothing. */
+.compose {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+  background: Canvas;
+  padding: 0.5rem 0;
+}
+
+.compose .status,
+.compose .label {
+  flex-basis: 100%;
+}
+
+.compose .label {
+  font-size: 0.85rem;
+}
+
+.compose textarea {
+  flex: 1;
+  min-width: 12rem;
+  font: inherit;
+}
+
+.switcher {
+  display: none;
+}
+
+/* On a narrow screen the panes are reached one at a time, and the spacing is tighter, so that the
+   notices and the message box fit on a phone's first screen together. */
+@media (max-width: 40rem) {
+  :root {
+    --gap: 0.5rem;
+  }
+
+  .notices {
+    padding-top: 0.25rem;
+  }
+
+  .compose {
+    padding: 0.25rem 0;
+  }
+
+  .compose textarea {
+    height: 2lh;
+  }
+
+  .switcher {
+    display: flex;
+    gap: 0.25rem;
+    overflow-x: auto;
+  }
+
+  .switcher button {
+    white-space: nowrap;
+  }
+
+  .panes {
+    grid-auto-columns: 100%;
+    scroll-snap-type: x mandatory;
+  }
+
+  .pane {
+    scroll-snap-align: start;
+  }
+
+  .details dl {
+    grid-template-columns: 1fr;
+  }
+}

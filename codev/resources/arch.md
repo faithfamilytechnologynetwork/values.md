@@ -1,7 +1,8 @@
 # Architecture
 
 This repository holds the values.md standard, the collection of value systems written to it,
-and the program that checks both. It holds no assistant, no loader and no model client.
+the program that checks both, and a reference host: a chatbot that loads the collection and runs
+it as a public web service. Nothing in `spec/` or `values/` depends on the host.
 
 ## Repository layout
 
@@ -12,8 +13,13 @@ and the program that checks both. It holds no assistant, no loader and no model 
 - `values/` is the collection: one folder per value system, each with `VALUES.md` at its root.
 - `codev/` holds the development records. `.codev/config.json` holds the porch checks.
   Consultation records and builder thread files are ignored by git and stay off the branch.
-- A reference implementation is planned under `reference/` and is a separate project. Nothing
-  in `spec/` or `values/` depends on it.
+- `reference/` is the reference host, a Python project of its own (`values_host`), managed
+  with `uv`. It installs the checker editable from `../spec/checker`, because the checker finds
+  `spec/prompts` and `spec/schema` beside itself, and reads the collection from `values/`; it
+  keeps no copy of a package, schema or prompt text. `reference/Dockerfile` builds it with the
+  repository's root as the context, and `reference/OPERATING.md` is the operator's guide. Its
+  tests are pytest, offline: network sockets and name lookups are blocked, and the tests that
+  reach the real provider or tool server are marked `live` and left out unless asked for.
 
 ## Single sources of truth
 
@@ -96,12 +102,43 @@ specification.
   carries no optional fields.
 - A bundled text states its own source and the basis of its public-domain or licence status.
 
+## The reference host
+
+`reference/values_host/` is the host, one module for each concern. Each module's docstring
+says what it decides and why.
+
+- `collection.py` lists the collection through the checker, reading `values/` on every request.
+  `pane.py` builds exactly what one pane sends: the wrapper, the reminder and the size of a
+  request, at four characters to a token. `provider.py` is the Tinker client, and `turn.py`
+  sends one message to every pane at once, each pane on its own task.
+- `tools.py` connects a package's remote MCP servers in a pane's first admitted turn, never
+  when a conversation is set up. `netguard.py` sits under the MCP SDK's HTTP client. Its
+  network backend resolves a name once, checks every address against a fixed table, refuses an
+  address of this machine, and connects only to a checked address. Its transport refuses every
+  3xx. The address check is only on the connection itself, so a tool connection must never be
+  made with a client that `netguard` did not build.
+- `ledger.py` keeps the day's totals in SQLite in the data directory, with a random key for
+  each UTC day. A visitor's address is stored only as an HMAC with that key. `secure_delete` is
+  required, so the day before's rows are overwritten. `limits.py` holds the limits kept in
+  memory and admits a turn. The ledger and the limits are used only on the event loop's
+  thread.
+- `log.py` writes JSON lines with no visitor text, no address and no key. `quiet_libraries()`
+  keeps the libraries that carry what a model or tool sends (the MCP SDK, its streaming
+  library, `httpx2`, `httpcore2`) from logging. It runs before anything is served, and a
+  library added later must be added to it.
+- `web.py` is the Starlette application. It has one page and four endpoints, takes only offer
+  identifiers and message text, and adds the content security policy to every response.
+  `settings.py` reads every setting from the environment. `reference/OPERATING.md`'s table of
+  settings is held to it by a test.
+
 ## Checks porch runs
 
-`.codev/config.json` points porch's build check at `uv sync` for the checker and its tests
-check at four commands in sequence: `fixtures`, `selftest`, `consistency`, `check values/`.
-The repository has no `npm` scripts. `.github/workflows/checks.yml` runs the same four
-commands on every pull request and on pushes to `main`.
+`.codev/config.json` points porch's build check at `uv sync` for the checker and for
+`reference/`, and its tests check at five commands in sequence: `fixtures`, `selftest`,
+`consistency`, `check values/`, and the reference host's offline pytest suite. The repository
+has no `npm` scripts. `.github/workflows/checks.yml` runs the same commands on every pull
+request and on pushes to `main`: the four checker commands in one job, and the reference
+host's tests in another, on the Python its container runs.
 
 ## Licences
 
@@ -125,3 +162,16 @@ which file.
 - The Agent Skills reference validator refuses any frontmatter field outside its fixed set,
   accepts skill names in any script, and refuses flow-style YAML that its specification does
   not forbid. Rule V8 copies the first two and not the third.
+- The MCP Python SDK (2.3.0) follows a redirect within a server's origin itself, whatever the
+  HTTP client's `follow_redirects` says. Refusing redirects means refusing every 3xx in the
+  transport.
+- pytest-socket blocks sockets but not a name lookup, which can reach the network by itself.
+  The reference tests block the system's resolver too.
+- Deleting rows in SQLite leaves their bytes in the file's free pages until they are reused.
+  Without `secure_delete`, the day before's stored addresses were still in the ledger after
+  midnight.
+- Tinker's endpoint refuses a request sent under a programming library's default client name
+  (HTTP 403), so the host names itself.
+- Railway mounts a volume owned by root. Its documentation suggests running the service as
+  root. `reference/start.sh` instead gives the data directory to an unprivileged user and
+  runs the service as that user.

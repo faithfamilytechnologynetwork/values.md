@@ -28,6 +28,24 @@ Durable engineering lessons from work in this repository. Each one names what it
   from the normative texts, and two were typed by hand first.
 - An entry that is a directory where a file is expected, or the reverse, is a class of input
   to test for every file a rule reads. Two review rounds in a row each found another one.
+- [From 2] Test a claim where it is made: what a visitor sees in a real browser, what is erased
+  in the file's bytes, what a library does in its source, and what runs in the container it
+  runs in.
+  - Applies when: a requirement is about a screen, a file, an outside library or a deployed
+    image. Does not apply when: the claim is about the code's own return values.
+  - Came from: something that went wrong (notices checked by the order of the source; digests
+    left in SQLite's free pages; the suite reading the image's `HOST`), and something that went
+    right (the MCP SDK's redirects, read in its source before they were relied on).
+- [From 2] Bound every wait in a test.
+  - Applies when: a test waits on a task, a server or a close. Does not apply when: the code
+    under test is synchronous.
+  - Came from: something that went wrong (a test hung for an hour under a deliberate break).
+- [From 2] A deliberate break must fail on the test meant for it, and every file must be
+  checked restored byte for byte after the run.
+  - Applies when: running breaks against a test suite. Does not apply when: a check has a
+    single test.
+  - Came from: something that went right (several tests were tightened when a break passed, or
+    failed somewhere else).
 
 ## Outside tools and sources
 
@@ -41,6 +59,27 @@ Durable engineering lessons from work in this repository. Each one names what it
 - A redistributed public-domain transcription may follow a later printing than its title page
   suggests. Compare the text against sibling editions before bundling it, and check the
   distributor's terms on using its name.
+- [From 2] Measure an estimate against the real count, on every script the inputs use, before
+  setting limits from it.
+  - Applies when: a token, size or cost estimate drives a limit. Does not apply when: the real
+    count is available before the decision.
+  - Came from: something that went wrong (four characters to a token was off by 2.39 times
+    for vocalised Arabic).
+
+## Building a service
+
+- [From 2] For every endpoint, name what bounds the outside connections it opens, as well as
+  the money it spends.
+  - Applies when: a request can make the service connect elsewhere. Does not apply when: it
+    only reads local state.
+  - Came from: something that went wrong (setting up a conversation opened tool sessions that
+    no limit counted).
+- [From 2] Give up a request on purpose in a test, at each point where it can be given up, and
+  check what is still open afterwards.
+  - Applies when: work runs on tasks that outlive a request. Does not apply when: nothing is
+    held across an `await`.
+  - Came from: something that went wrong (leaks of connections, places and panes, found by
+    tests that gave up a request part-way, and one by review).
 
 ## Working with reviewers
 

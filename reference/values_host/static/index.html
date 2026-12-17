@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Value systems side by side</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <h1>Value systems side by side</h1>
+  <p>Type one message and every pane answers it. The plain model has nothing installed. Each
+  other pane has one value system installed, as the values.md standard says.</p>
+</header>
+
+<section class="notices" aria-label="Before you type">
+  <p>This is an experiment. What the models say here is not religious, legal or medical advice,
+  and it is not a ruling.</p>
+  <p>The example value systems are illustrations. No religious authority endorses them, and
+  neither does anyone they describe.</p>
+  <p>Everything you type is sent to the model's provider, Thinking Machines, through its Tinker
+  service. In a pane whose value system has a tool, the model may also send your questions to
+  whoever runs that tool, and the head of that pane says where. This service keeps none of it: a
+  conversation is held in the service's memory only while you use it, and is gone after
+  <span id="idle-minutes">30</span> minutes without activity, or sooner if the service restarts.</p>
+  <p>The hosting platform keeps its own logs of the requests made to this service, which the
+  service does not control.</p>
+  <p><span id="run-by" hidden>This service is run by <span id="operator"></span>. </span>Its code
+  is in <span id="repository">the project's repository</span>.<span id="serving" hidden> It is serving
+  commit <span id="commit"></span>.</span></p>
+</section>
+
+<main id="window" class="window">
+  <nav id="switcher" class="switcher" aria-label="Panes"></nav>
+  <div id="panes" class="panes"></div>
+</main>
+
+<section class="chooser" aria-labelledby="chooser-title">
+  <h2 id="chooser-title">Add a pane</h2>
+  <p>A window holds from one to five panes. Changing the panes after a message has been sent
+  starts a new conversation in every pane.</p>
+  <div class="choose">
+    <label for="choice">Pane</label>
+    <select id="choice"></select>
+    <button id="add" type="button">Add this pane</button>
+  </div>
+  <div id="details" class="details"></div>
+  <details id="refused-box" class="refused" hidden>
+    <summary>Folders in the collection that cannot be activated</summary>
+    <ul id="refused"></ul>
+  </details>
+</section>
+
+<form id="compose" class="compose">
+  <p id="status" class="status" role="status"></p>
+  <label for="message" class="label">Your message to every pane</label>
+  <textarea id="message" rows="3"></textarea>
+  <button id="send" type="submit">Send to every pane</button>
+</form>
+</body>
+</html>

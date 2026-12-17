@@ -15,10 +15,12 @@ MAINTAIN polices the cap and keeps the map in sync with lessons-learned.md's sec
 - Record a criterion you could not run as "not verified"; do not work around a denied tool.
 - Do not commit while consultations are running, and list any commit made after the last review round as unreviewed.
 - Reviewers see only tracked files and often cannot run commands; put the evidence where they can read it.
+- Test a claim where it is made: what a visitor sees in a real browser, what is erased in the file's bytes, what a library does in its source, what runs in its container.
 
 ## Map of lessons-learned.md (consult when…)
 - Writing a standard — consult when adding or changing a rule or its wording.
 - Tests that can fail — consult when adding a check, a fixture or an expected output.
 - Outside tools and sources — consult when citing another format, running an outside tool or bundling a text.
+- Building a service — consult when a request opens connections, holds tasks or keeps visitor data.
 - Working with reviewers — consult when starting a consultation round or responding to one.
 - Public repository hygiene — consult when writing anything a public reader will see.

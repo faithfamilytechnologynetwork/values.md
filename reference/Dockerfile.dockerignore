@@ -1,0 +1,13 @@
+# What the container is built from: the three folders, and nothing a checkout holds of its own,
+# such as an environment, a cache, the day's totals or a file of secrets. Docker reads this file
+# for the Dockerfile beside it.
+*
+!spec
+!values
+!reference
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.env
+reference/data/*

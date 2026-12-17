@@ -1,0 +1,4 @@
+# The day's totals of a run on one's own machine (DATA_DIRECTORY's default). None of it is
+# committed.
+*
+!.gitignore

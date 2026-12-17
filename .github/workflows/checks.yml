@@ -1,5 +1,5 @@
-# Runs the standard's own checks on every pull request and on every push to main.
-# The same four commands are listed in spec/README.md.
+# Runs the standard's own checks, and the reference host's tests, on every pull request and on
+# every push to main. The same four checker commands are listed in spec/README.md.
 name: checks
 
 on:
@@ -26,3 +26,18 @@ jobs:
         run: uv run --project spec/checker python -m values_checker consistency
       - name: check values/
         run: uv run --project spec/checker python -m values_checker check values/
+
+  reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          # The Python the container runs.
+          python-version: "3.14"
+      - name: Install the reference host's environment
+        run: uv sync --project reference --locked
+      # With no key and no network: the checks against the real provider are marked live and
+      # left out.
+      - name: tests
+        run: uv run --directory reference --locked pytest -q -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning
