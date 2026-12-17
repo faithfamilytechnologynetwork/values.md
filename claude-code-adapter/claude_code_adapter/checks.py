@@ -20,11 +20,12 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from values_checker import fixtures, render, rules
 
-from claude_code_adapter import hooks, messages
+from claude_code_adapter import hooks, messages, transcript
 
 ADAPTER_DIR = Path(__file__).resolve().parents[1]
 FIXTURES_DIR = rules.SPEC_DIR / "fixtures"
@@ -81,11 +82,47 @@ def boundary() -> dict:
     return {"isSidechain": False, "type": "system", "subtype": "compact_boundary", "content": "Conversation compacted"}
 
 
-def write_transcript(directory: Path, entries: list, unfinished: str = "") -> Path:
-    path = directory / "transcript.jsonl"
+def write_transcript(directory: Path, entries: list, unfinished: str = "", name: str = "transcript.jsonl") -> Path:
+    path = directory / name
     lines = [entry if isinstance(entry, str) else json.dumps(entry) for entry in entries]
     path.write_text("".join(line + "\n" for line in lines) + unfinished, encoding="utf-8")
     return path
+
+
+START = "SessionStart"
+PROMPT = "UserPromptSubmit"
+NOW = "prompt-now"  # the prompt_id of the prompt being submitted
+
+
+def user_prompt(transcript_path: Path, prompt_id: str = NOW) -> bytes:
+    return json.dumps(
+        {
+            "session_id": "session-1",
+            "transcript_path": str(transcript_path),
+            "cwd": "/",
+            "permission_mode": "default",
+            "hook_event_name": PROMPT,
+            "prompt": "go on",
+            "prompt_id": prompt_id,
+        }
+    ).encode()
+
+
+def assistant(block: dict) -> dict:
+    """Claude Code writes one assistant entry for each content block."""
+    return {
+        "parentUuid": None,
+        "isSidechain": False,
+        "type": "assistant",
+        "message": {"role": "assistant", "content": [block]},
+        "uuid": "a",
+        "timestamp": "2026-12-16T00:00:00.000Z",
+    }
+
+
+def said(characters: int, letter: str = "x") -> dict:
+    """An assistant text block of a known number of characters."""
+    return assistant({"type": "text", "text": letter * characters})
 
 
 # Running the adapter.
@@ -173,6 +210,50 @@ def write_package(directory: Path, name: str, body: str, steward: str = "Test St
     return path
 
 
+@dataclass(frozen=True)
+class Built:
+    path: Path
+    wrapper: str
+    reminder: str
+
+
+def built_package(directory: Path, name: str, every_tokens: int, core: str = "Keep it brief.") -> Built:
+    """A package with a chosen interval, and its texts as the checker renders them."""
+    body = f"## Core\n\n{core}\n\n## More\n\nAnd be kind."
+    extra = f"persistence:\n  reinject:\n    every-tokens: {every_tokens}\n"
+    path = write_package(directory / name, name, body, extra=extra)
+    report = rules.check_file(path)
+    if report.outcome != rules.VALID:
+        raise AssertionError(f"the package built for the tests is {report.outcome}: {report.rules}")
+    return Built(path, render.wrapper(name, "Test Steward", report.body), render.reminder(name, report.core))
+
+
+def reminded(label: str, result: dict | None, reminder: str) -> list[str]:
+    """The answer holds exactly the reminder, for UserPromptSubmit, and tells the user nothing."""
+    if result != {"hookSpecificOutput": {"hookEventName": PROMPT, "additionalContext": reminder}}:
+        return [f"{label}: expected the reminder, got {json.dumps(result)[:300]}"]
+    return []
+
+
+def nothing(label: str, result: dict | None) -> list[str]:
+    if result is not None:
+        return [f"{label}: expected nothing, got {json.dumps(result)[:300]}"]
+    return []
+
+
+def warned(label: str, result: dict | None, name: str) -> list[str]:
+    message = (
+        f'values.md: "{name}" is not in this conversation as far as its transcript shows, '
+        "so no reminder was placed. Start a new session to place it."
+    )
+    return told_only(label, result, message)
+
+
+def decide(directory: Path, package_path: Path, entries: list, prompt_id: str = NOW) -> dict | None:
+    """What the hook answers at a user message, with the transcript holding the entries."""
+    return run_hook(package_path, user_prompt(write_transcript(directory, entries), prompt_id))
+
+
 # The checks.
 
 
@@ -228,6 +309,10 @@ def check_resume_and_fork() -> list[str]:
         ),
         "the wrapper only typed by the user": ([user(SMALLEST_WRAPPER)], True),
         "the wrapper only in a subagent's entry": ([hook_output(start, SMALLEST_WRAPPER, sidechain=True), user("a")], True),
+        "the wrapper, then a subagent's boundary": (
+            [hook_output(start, SMALLEST_WRAPPER), user("a"), {**boundary(), "isSidechain": True}],
+            False,
+        ),
     }
     message = notice(SMALLEST_NAME, "Sample Steward", "individual", str(SMALLEST))
     problems = []
@@ -398,6 +483,317 @@ def check_transcript_reading() -> list[str]:
     return problems
 
 
+# The reminder at a user message.
+
+INTERVALS = {  # the valid fixtures that set persistence.reinject.every-tokens; the rest take 5,000
+    "valid/every-field/VALUES.md": 8_000,
+    "valid/bounds-minimum/VALUES.md": 1_000,
+    "valid/bounds-maximum-lengths/VALUES.md": 1_000_000,
+}
+
+
+def check_first_reminder_on_every_valid_fixture() -> list[str]:
+    """For each valid fixture, counted text of four times its interval less one character
+    after its wrapper gives nothing, and one character more gives exactly its expected
+    reminder. `bounds-maximum-lengths`, at 1,000,000 tokens, needs two transcripts of about
+    four megabytes: the only end-to-end test of the largest interval."""
+    problems = []
+    setting = set()
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        for entry in PACKAGES:
+            if entry["outcome"] != rules.VALID:
+                continue
+            with fixtures._built(FIXTURES_DIR, entry) as built:
+                reinject = checked(built, entry["scope"]).frontmatter.get("persistence", {}).get("reinject", {})
+                if "every-tokens" in reinject:
+                    setting.add(entry["path"])
+                wrapper = (expected_dir(entry) / "wrapper.txt").read_bytes().decode("utf-8")
+                reminder = (expected_dir(entry) / "reminder.txt").read_bytes().decode("utf-8")
+                due = 4 * INTERVALS.get(entry["path"], 5_000)
+                for size in (due - 1, due):
+                    result = decide(directory, built, [hook_output(START, wrapper), user("x" * size), user("go on", NOW)])
+                    label = f"{entry['path']}, {size:,} characters"
+                    problems += reminded(label, result, reminder) if size == due else nothing(label, result)
+    if setting != set(INTERVALS):
+        problems.append(f"the valid fixtures that set every-tokens are {sorted(setting)}, not {sorted(INTERVALS)}")
+    return problems
+
+
+def check_interval() -> list[str]:
+    """A package built with `every-tokens: 1000` is due at 4,000 characters and not at 3,999."""
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        brief = built_package(directory, "brief", 1_000)
+        for size in (3_999, 4_000):
+            result = decide(directory, brief.path, [hook_output(START, brief.wrapper), user("x" * size)])
+            label = f"{size:,} characters"
+            problems += reminded(label, result, brief.reminder) if size == 4_000 else nothing(label, result)
+    return problems
+
+
+def check_own_reminder_not_counted() -> list[str]:
+    """After a reminder, the next falls four times the interval after the user message the
+    reminder went with, counting that message and not the reminder."""
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        brief = built_package(directory, "brief", 1_000)
+        for size in (3_899, 3_900):
+            entries = [hook_output(START, brief.wrapper), user("y" * 100), hook_output(PROMPT, brief.reminder), said(size)]
+            result = decide(directory, brief.path, entries)
+            label = f"a message of 100 characters, the reminder, and {size:,} characters"
+            problems += reminded(label, result, brief.reminder) if size == 3_900 else nothing(label, result)
+    return problems
+
+
+def check_count_restarts() -> list[str]:
+    """The count starts again at the user message a reminder went with, after a wrapper placed
+    at a compaction, and after a wrapper placed later than a reminder."""
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        brief = built_package(directory, "brief", 1_000)
+        wrapper, reminder = hook_output(START, brief.wrapper), hook_output(PROMPT, brief.reminder)
+        cases = {
+            "after a reminder": lambda size: [
+                wrapper, user("x" * 5_000, "prompt-1"), user("y" * 100, "prompt-2"), reminder, said(size - 100),
+            ],
+            "after a wrapper placed at a compaction": lambda size: [
+                wrapper, user("x" * 5_000, "prompt-1"), boundary(), user("s" * 3_000), wrapper, user("y" * size, "prompt-2"),
+            ],
+            "after a wrapper placed later than a reminder": lambda size: [
+                wrapper, user("y" * 100, "prompt-1"), reminder, said(5_000), wrapper, user("z" * size, "prompt-2"),
+            ],
+        }  # fmt: skip
+        for case, entries in cases.items():
+            for size in (3_999, 4_000):
+                result = decide(directory, brief.path, entries(size))
+                label = f"{case}, {size:,} characters"
+                problems += reminded(label, result, brief.reminder) if size == 4_000 else nothing(label, result)
+    return problems
+
+
+def check_what_is_counted() -> list[str]:
+    """Each kind of counted text adds exactly its characters, so the same number spread over
+    any of them gives the same decision at the threshold; what is not counted adds nothing."""
+    other = render.wrapper("other", "Other Steward", "Be kind.")
+    call = {"command": "ls é", "n": 1}
+    counted = {
+        "a string prompt": (user("x" * 100), 100),
+        "text blocks": (user([{"type": "text", "text": "x" * 60}, {"type": "text", "text": "y" * 40}]), 100),
+        "a string tool result": (tool_result("x" * 100), 100),
+        "a tool result of text blocks": (
+            tool_result([{"type": "text", "text": "x" * 70}, {"type": "text", "text": "y" * 30}]),
+            100,
+        ),
+        "assistant text": (said(100), 100),
+        "thinking": (assistant({"type": "thinking", "thinking": "x" * 100, "signature": "s" * 500}), 100),
+        "a tool call's input, as compact JSON": (
+            assistant({"type": "tool_use", "id": "tool-1", "name": "Bash", "input": call}),
+            len('{"command":"ls é","n":1}'),
+        ),
+        "another package's wrapper": (hook_output(START, other), len(other)),
+        "another hook's strings": (hook_output(PROMPT, "abc", "de"), 5),
+        "characters outside the Basic Multilingual Plane, one each": (user("\U0001f600" * 100), 100),
+    }
+    image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "x" * 5_000}}
+    uncounted = {
+        "metadata": {**user(""), "cwd": "/" * 5_000, "toolUseResult": {"stdout": "x" * 5_000}},
+        "a system entry": {"isSidechain": False, "type": "system", "subtype": "informational", "content": "x" * 5_000},
+        "another kind of attachment": {
+            "isSidechain": False,
+            "type": "attachment",
+            "attachment": {"type": "hook_success", "content": "x" * 5_000, "stdout": "x" * 5_000},
+        },
+        "an entry of a kind not known": {"type": "last-prompt", "lastPrompt": "x" * 5_000},
+        "an image block": user([image]),
+        "an image in a tool result": tool_result([image]),
+        "another kind of assistant block": assistant({"type": "redacted_thinking", "data": "x" * 5_000}),
+        "a subagent's user entry": {**user("x" * 5_000), "isSidechain": True},
+        "a subagent's assistant entry": {**said(5_000), "isSidechain": True},
+        "a subagent's hook output": hook_output(PROMPT, "x" * 5_000, sidechain=True),
+    }
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        brief = built_package(directory, "brief", 1_000)
+        wrapper = hook_output(START, brief.wrapper)
+        for case, (entry, size) in counted.items():
+            for filler in (3_999 - size, 4_000 - size):
+                result = decide(directory, brief.path, [wrapper, entry, user("f" * filler)])
+                label = f"{case} and {filler:,} more characters"
+                problems += reminded(label, result, brief.reminder) if filler == 4_000 - size else nothing(label, result)
+
+        spread = sum(size for _, size in counted.values())
+        if spread >= 3_999:
+            problems.append(f"the counted parts hold {spread:,} characters together; this check was written for fewer than 3,999")
+        together = [entry for entry, _ in counted.values()]
+        for filler in (3_999 - spread, 4_000 - spread):
+            result = decide(directory, brief.path, [wrapper, *together, user("f" * filler)])
+            label = f"every counted part and {filler:,} more characters"
+            problems += reminded(label, result, brief.reminder) if filler == 4_000 - spread else nothing(label, result)
+
+        for case, entry in uncounted.items():
+            problems += nothing(case, decide(directory, brief.path, [wrapper, entry, user("f" * 3_999)]))
+        result = decide(directory, brief.path, [wrapper, *uncounted.values(), user("f" * 4_000)])
+        problems += reminded("everything not counted and 4,000 characters", result, brief.reminder)
+    return problems
+
+
+def check_window() -> list[str]:
+    """The prompt being submitted is not counted, nor is anything written after its entry, and
+    an entry outside the window is not read; with the prompt's entry not yet written, the
+    window runs to the end of the file."""
+    other_reminder = render.reminder("other", "Be kind.")
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        brief = built_package(directory, "brief", 1_000)
+        before = [hook_output(START, brief.wrapper), user("x" * 3_999)]
+        held_back = {
+            "the prompt being submitted": [*before, user("y" * 100, NOW)],
+            "another package's reminder after the prompt's entry": [
+                *before, user("y", NOW), hook_output(PROMPT, other_reminder),
+            ],
+            "the rest of the prompt's turn": [*before, user("y", NOW), said(100), tool_result("z" * 100, NOW)],
+            "an entry of the wrong shape after the prompt's entry": [*before, user("y", NOW), user(7)],
+            "an entry of the wrong shape before the boundary": [user(7), boundary(), *before],
+        }  # fmt: skip
+        for case, entries in held_back.items():
+            try:
+                problems += nothing(case, decide(directory, brief.path, entries))
+            except transcript.Unreadable as error:
+                problems.append(f"{case}: an entry outside the window was read: {error}")
+        to_the_end = {
+            "the prompt's entry not yet written": [*before, user("y", "prompt-2")],
+            "another hook's output and no prompt entry": [*before, hook_output(PROMPT, "z")],
+        }
+        for case, entries in to_the_end.items():
+            problems += reminded(case, decide(directory, brief.path, entries), brief.reminder)
+    return problems
+
+
+def check_two_packages_at_one_boundary() -> list[str]:
+    """Each package decides from the counts as they stood before any reminder at this
+    boundary: both emit when both are due, and a reminder that takes another package to its
+    interval makes it due at the next boundary and not at this one."""
+    smallest_reminder = (SMALLEST.parent / fixtures.EXPECTED / "reminder.txt").read_bytes().decode("utf-8")
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        brief = built_package(directory, "brief", 1_000)
+        wrappers = [hook_output(START, brief.wrapper), hook_output(START, SMALLEST_WRAPPER)]
+
+        both = [*wrappers, user("x" * 20_000), user("go", NOW)]
+        problems += reminded("both due, sample", decide(directory, SMALLEST, both), smallest_reminder)
+        problems += reminded("both due, brief", decide(directory, brief.path, both), brief.reminder)
+
+        # Only brief is due. Its reminder, written after the prompt's entry, takes sample to
+        # exactly 20,000 characters, counting the prompt.
+        short = 20_000 - len("go") - len(brief.reminder)
+        now = [*wrappers, user("x" * short), user("go", NOW), hook_output(PROMPT, brief.reminder)]
+        problems += reminded("only brief due, brief", decide(directory, brief.path, now), brief.reminder)
+        problems += nothing("only brief due, sample", decide(directory, SMALLEST, now))
+        after = [*now, user("again", "prompt-next")]
+        result = decide(directory, SMALLEST, after, "prompt-next")
+        problems += reminded("the next boundary, sample", result, smallest_reminder)
+        problems += nothing("the next boundary, brief", decide(directory, brief.path, after, "prompt-next"))
+    return problems
+
+
+def check_no_placement() -> list[str]:
+    """With no placement of the package in the window, never a reminder: nothing below four
+    times the interval, and from there the warning with no text."""
+    other = render.wrapper("other", "Other Steward", "Be kind.")
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        brief = built_package(directory, "brief", 1_000)
+        problems += nothing("a missing transcript", run_hook(brief.path, user_prompt(directory / "none.jsonl")))
+        typed = len(brief.wrapper) + len(brief.reminder)
+        cases = {
+            "no placement at all": lambda size: [user("x" * size)],
+            "the wrapper only before the boundary": lambda size: [
+                hook_output(START, brief.wrapper), user("a"), boundary(), user("x" * size),
+            ],
+            "the texts only typed and in a tool result": lambda size: [
+                user(brief.wrapper), tool_result(brief.reminder), user("x" * (size - typed)),
+            ],
+            "another package's wrapper only": lambda size: [hook_output(START, other), user("x" * (size - len(other)))],
+            "the wrapper only in a subagent's entry": lambda size: [
+                hook_output(START, brief.wrapper, sidechain=True), user("x" * size),
+            ],
+        }  # fmt: skip
+        for case, entries in cases.items():
+            for size in (3_999, 4_000):
+                result = decide(directory, brief.path, entries(size))
+                label = f"{case}, {size:,} characters"
+                problems += warned(label, result, "brief") if size == 4_000 else nothing(label, result)
+    return problems
+
+
+def check_reminder_without_prompt() -> list[str]:
+    """Claude Code writes a prompt's entry before its hooks' outputs, so a reminder with no
+    user entry before it in the window is not a transcript the adapter can read."""
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        brief = built_package(directory, "brief", 1_000)
+        reminder = hook_output(PROMPT, brief.reminder)
+        cases = {
+            "a reminder first in the transcript": [reminder, said(5_000)],
+            "a reminder first after the boundary": [user("a"), boundary(), reminder, said(5_000)],
+            "a reminder after only a subagent's user entry": [{**user("a"), "isSidechain": True}, reminder, said(5_000)],
+        }
+        for case, entries in cases.items():
+            done = run_module(["hook", str(brief.path)], user_prompt(write_transcript(directory, entries)))
+            problems += failed_as_a_failure(case, done, "Unreadable")
+    return problems
+
+
+def check_reminder_reading_failures() -> list[str]:
+    """An entry of a counted kind whose fields do not have the observed shapes fails the run,
+    wherever it is in the window."""
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = Path(scratch)
+        brief = built_package(directory, "brief", 1_000)
+        wrapper = hook_output(START, brief.wrapper)
+        call = {"type": "tool_use", "id": "tool-1", "name": "Bash", "input": "ls"}
+        broken = {
+            "a user entry whose content is a number": [wrapper, user(7)],
+            "the same, before the wrapper": [user(7), wrapper],
+            "a user entry without a message": [wrapper, {"isSidechain": False, "type": "user", "promptId": "prompt-1"}],
+            "a user entry holding a block that is not an object": [wrapper, user(["text"])],
+            "a user text block without text": [wrapper, user([{"type": "text"}])],
+            "a tool result whose content is a number": [wrapper, tool_result(7)],
+            "a tool result without content": [wrapper, user([{"type": "tool_result", "tool_use_id": "tool-1"}])],
+            "a tool result's text block whose text is a number": [wrapper, tool_result([{"type": "text", "text": 7}])],
+            "an assistant text block without text": [wrapper, assistant({"type": "text"})],
+            "an assistant entry whose content is a string": [wrapper, {**said(1), "message": {"role": "assistant", "content": "hi"}}],
+            "a thinking block without thinking": [wrapper, assistant({"type": "thinking", "signature": "s"})],
+            "a tool call whose input is a string": [wrapper, assistant(call)],
+        }
+        for case, entries in broken.items():
+            done = run_module(["hook", str(brief.path)], user_prompt(write_transcript(directory, entries)))
+            problems += failed_as_a_failure(case, done, "Unreadable")
+    return problems
+
+
+def check_bad_prompt_input() -> list[str]:
+    cases = {
+        "no prompt_id": b'{"hook_event_name": "UserPromptSubmit", "transcript_path": "/none.jsonl"}',
+        "prompt_id not a string": b'{"hook_event_name": "UserPromptSubmit", "transcript_path": "/none.jsonl", "prompt_id": 7}',
+        "no transcript_path": b'{"hook_event_name": "UserPromptSubmit", "prompt_id": "prompt-1"}',
+    }
+    problems = []
+    for case, raw in cases.items():
+        problems += failed_as_a_failure(case, run_module(["hook", str(SMALLEST)], raw), "BadInput")
+    return problems
+
+
 def snapshot(directory: Path) -> dict[str, bytes | None]:
     """Every file and folder below the directory, with each file's bytes."""
     found: dict[str, bytes | None] = {}
@@ -421,15 +817,21 @@ def check_hook_writes_nothing() -> list[str]:
         talk.mkdir()
         shutil.copytree(SMALLEST.parent, home, ignore=shutil.ignore_patterns(fixtures.EXPECTED))
         transcript_path = write_transcript(talk, [user("hello")])
+        due = write_transcript(talk, [hook_output(START, SMALLEST_WRAPPER), user("x" * 20_000)], name="due.jsonl")
+        runs = {
+            "startup": session_start("startup", transcript_path),
+            "resume": session_start("resume", transcript_path),
+            "a user message": user_prompt(due),
+        }
         before = {folder: snapshot(folder) for folder in (work, talk, home)}
-        for source in ("startup", "resume"):
+        for label, raw in runs.items():
             done = subprocess.run(
                 [uv, "run", "--no-sync", "--offline", "--project", str(ADAPTER_DIR), "python", "-B", "-m",
                  "claude_code_adapter", "hook", str(home)],
-                input=session_start(source, transcript_path), capture_output=True, cwd=work,
+                input=raw, capture_output=True, cwd=work,
             )  # fmt: skip
             if done.returncode != 0 or b'"additionalContext"' not in done.stdout:
-                problems.append(f"{source}: exit code {done.returncode}, standard error {done.stderr[-300:]!r}")
+                problems.append(f"{label}: exit code {done.returncode}, standard error {done.stderr[-300:]!r}")
         for folder, contents in before.items():
             if snapshot(folder) != contents:
                 problems.append(f"the hook changed {folder.name}/")
@@ -444,6 +846,17 @@ CHECKS: list[Callable[[], list[str]]] = [
     check_refusals,
     check_size_cap,
     check_transcript_reading,
+    check_first_reminder_on_every_valid_fixture,
+    check_interval,
+    check_own_reminder_not_counted,
+    check_count_restarts,
+    check_what_is_counted,
+    check_window,
+    check_two_packages_at_one_boundary,
+    check_no_placement,
+    check_reminder_without_prompt,
+    check_reminder_reading_failures,
+    check_bad_prompt_input,
     check_hook_writes_nothing,
 ]
 

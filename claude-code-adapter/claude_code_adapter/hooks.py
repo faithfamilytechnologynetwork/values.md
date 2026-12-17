@@ -18,6 +18,8 @@ USER_PROMPT_SUBMIT = "UserPromptSubmit"
 PLACED_ALWAYS = ("startup", "clear", "compact")  # the conversation that held the wrapper is gone
 PLACED_IF_ABSENT = ("resume", "fork")
 
+CHARACTERS_PER_TOKEN = 4  # part 5, for a host with no tokenizer
+
 
 class BadInput(Exception):
     """The hook input is not a JSON object, or lacks a field the adapter needs."""
@@ -67,8 +69,8 @@ def hook(package_path: str, raw: bytes) -> dict | None:
         source = field(data, "source")
         transcript_path = field(data, "transcript_path")
     elif event == USER_PROMPT_SUBMIT:
-        field(data, "prompt_id")
-        field(data, "transcript_path")
+        prompt_id = field(data, "prompt_id")
+        transcript_path = field(data, "transcript_path")
 
     found = package.read(package_path)
     if isinstance(found, package.Refused):
@@ -76,7 +78,7 @@ def hook(package_path: str, raw: bytes) -> dict | None:
     if event == SESSION_START:
         return session_start(found, source, transcript_path)
     if event == USER_PROMPT_SUBMIT:
-        return None
+        return user_prompt_submit(found, prompt_id, transcript_path)
     return answer(event, message=messages.refusal(found.name, messages.UNHANDLED_EVENT))
 
 
@@ -89,3 +91,15 @@ def session_start(found: package.Package, source: str, transcript_path: str) -> 
         return answer(SESSION_START, message=messages.refusal(found.name, messages.UNKNOWN_SOURCE))
     notice = messages.notice(found.name, found.steward, found.claim, found.path)
     return place(SESSION_START, found.name, "wrapper", found.wrapper, notice)
+
+
+def user_prompt_submit(found: package.Package, prompt_id: str, transcript_path: str) -> dict | None:
+    """The reminder once the count reaches four times the interval. With no placement in the
+    window, never a reminder: the warning once one would have been due, and nothing before."""
+    in_window = transcript.window(transcript.entries(transcript_path), prompt_id)
+    placed, counted = transcript.count(in_window, found.wrapper_opening, found.reminder_opening)
+    if counted < CHARACTERS_PER_TOKEN * found.interval:
+        return None
+    if not placed:
+        return answer(USER_PROMPT_SUBMIT, message=messages.no_placement(found.name))
+    return place(USER_PROMPT_SUBMIT, found.name, "reminder", found.reminder, None)
