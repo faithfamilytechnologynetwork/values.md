@@ -1038,3 +1038,21 @@ comments. Files `2-phase_6-iter1-*.txt`; answers in `2-phase_6-iter1-rebuttals.m
 - Claude 1 and 3 (part 7, the overrun past a limit) go into the review document as
   deviations. Claude 6 (the CI job first runs on the pull request) and 7 (the README's public
   address, to be filled in at verification) are carried.
+
+### Phase 6, review round 2 (2026-12-17, 02:17 to 02:23 UTC), of `6492f8e`
+
+Gemini skipped (quota). Codex APPROVE, no issues. Claude APPROVE, nothing blocking. Porch
+moved to the review phase (`9eefd47`). For the review document, from Claude's notes:
+- `Dockerfile.dockerignore` is read only by BuildKit; the legacy builder would copy a working
+  checkout's `reference/.venv` and `reference/data/`. Docker's default builder is BuildKit;
+  that Railway uses it is not checked, and a clean clone holds neither directory. A comment
+  line in the Dockerfile was suggested; if added, check Docker's documentation first.
+- A turn ended while its servers connect can finish up to `TOOL_CONNECT_DEADLINE` after its
+  240 seconds, while the connections close: a deviation from part 2's "in all", beside part 7.
+- `EXPOSE 8000` is fixed while `PORT` is a setting, and the image carries `reference/tests/`.
+  Cosmetic; no change.
+
+The architect, 02:18 UTC: `BROWSER_URL` stays as the guide now reads; the expected address
+goes into no tracked file until the architect has seen the site live and sends it. Do not
+merge `main` into this branch until the architect says so (pull requests 7 and 8 touch
+`.codev/config.json`, `checks.yml`, `README.md` and the arch files).
