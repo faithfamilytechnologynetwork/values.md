@@ -24,6 +24,7 @@ and keeps the map in sync with arch.md's top-level sections. -->
 - Fixtures and audits — consult when adding, changing or regenerating a fixture.
 - Document consistency — consult when editing a document under `spec/` or adding a marker.
 - The collection in values/ — consult when adding or editing a package.
+- The reference host — consult when changing anything under `reference/`.
 - Checks porch runs — consult when a porch or GitHub check fails or a command is added.
 - Licences — consult when adding a file, a bundled text or a licence statement.
 - Verified-Wrong Assumptions — consult when relying on how Claude Code, YAML or Agent Skills behave.
