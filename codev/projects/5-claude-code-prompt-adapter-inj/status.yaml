@@ -11,9 +11,10 @@ gates:
     reviewers: '2 of 3 reviewers ran; gemini skipped: Gemini quota reached (resets in 24h32m55s, by the provider''s message)'
     approved_at: '2026-12-16T22:31:58.237Z'
   plan-approval:
-    status: pending
+    status: approved
     requested_at: '2026-12-16T22:43:57.993Z'
     reviewers: '2 of 3 reviewers ran; gemini skipped: Gemini quota reached (resets in 23h54m14s, by the provider''s message)'
+    approved_at: '2026-12-17T00:43:44.008Z'
   pr:
     status: pending
   verify-approval:
@@ -23,4 +24,4 @@ build_complete: true
 history: []
 opt_in_reviews: true
 started_at: '2026-12-16T21:40:49.527Z'
-updated_at: '2026-12-16T22:43:58.101Z'
+updated_at: '2026-12-17T00:43:44.099Z'
