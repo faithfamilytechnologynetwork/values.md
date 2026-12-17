@@ -190,9 +190,11 @@ change on `main`.
 ## Publishing
 
 [`.github/workflows/publish.yml`](../.github/workflows/publish.yml) runs after each push to
-`main` that changes `values/`, this directory, the standard in `spec/` or the workflow itself,
-and can be run by hand. The standard is there because its checker reads every package and
-makes the marketplace entries.
+`main` that changes `values/`, this directory, the standard in `spec/`, the marketplace file
+or the workflow itself, and can be run by hand. The standard is there because its checker
+reads every package and makes the marketplace entries. The marketplace file is there because
+the one-folder rule does not stop a pull request that changes it and nothing under `values/`:
+if such a change is merged, the run that follows writes the file again from `values/`.
 It needs GitHub Pages turned on for the repository, with GitHub Actions as its source. Its
 `build` job:
 

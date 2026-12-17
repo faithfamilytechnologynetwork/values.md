@@ -326,9 +326,15 @@ its list page is 6,379 bytes.
   `valid/other-entries-ignored` is refused by it. Until the owner answers, the spec and plan
   still say "C1 to C5". On "keep", a dated amendment goes into four places: part 4's table and
   the "C1 to C5" criterion in the spec, and the phase 1 rule list and the
-  `standard_valid_fixtures` skip row in the plan. On "remove", C6 is reverted and `POLICY.md`
-  gains one sentence for the maintainer. The standard itself is not changed: its part 1 lets a
-  folder carry files for one product, and C6 is the collection's own rule.
+  `standard_valid_fixtures` skip row in the plan. On "remove", C6 is reverted everywhere it
+  reaches: `_c6` and its entry lists in `collection.py`, the help text of `check` in
+  `cli.py`, the rule list and the skip set of `standard_valid_fixtures` in `tests.py`, the
+  C6 cases in `browser/fixtures/rules.json` and their fixture folders (`c6-entry-not-allowed`,
+  `c6-licence-files`, `c6-readme-case`, `exempt-example-hooks`), the table row and reading in
+  `POLICY.md`, the bullet in step 1 of `CONTRIBUTING.md`, and the table row and paragraph in
+  `browser/README.md`; and `POLICY.md` gains one sentence for the maintainer. The standard
+  itself is not changed: its part 1 lets a folder carry files for one product, and C6 is the
+  collection's own rule.
 - **Phase 2, tied to C6: `standard_valid_fixtures`** copies each of the standard's folder
   fixtures without its top-level `expected/` folder, which is the standard's test record and
   not part of the package. It builds 44 file and 7 folder fixtures, and skips four that C3
@@ -337,6 +343,12 @@ its list page is 6,379 bytes.
 - **Phase 4: `publish.yml`** also runs when `spec/` changes, because the checker there reads
   every package and makes the marketplace entries (architect-approved). Its first step refuses
   a run by hand on any branch but `main`, which the plan did not have.
+- **Review phase: `publish.yml` also runs when the marketplace file changes.** A pull request
+  that changes `.claude-plugin/marketplace.json` and nothing under `values/` passes the
+  one-folder rule, and before this change a hand edit merged that way stayed on `main` until
+  the next change to `values/`. Now the run after such a merge writes the file again from
+  `values/`. `publish_permissions` requires the path, with a deliberate break. Taken from the
+  PR review's first round (Codex).
 - **Phase 4: the compatibility note's first sentence** says that the shipped file has a
   `description`, so that it cannot be read as having the worked example's warning.
 - **Phase 5: `POLICY.md`** also carries part 4's rules table with how each rule is read, a
@@ -360,6 +372,10 @@ Commits made after their last review round, so unreviewed until the PR round:
   after the phase 4 round.
 - `027a53c` (`rules.json` checks both of C6's refusals in the two-entry fixture), after the
   second phase 5 round.
+
+The review phase's own commits (the checker's fix, the review document, and the
+marketplace-file trigger after the PR review's first round) are read by the PR review's later
+rounds.
 
 ## Consultation Feedback
 
@@ -551,6 +567,40 @@ All three asked for changes. Every point is answered in the plan's revision at `
 - **Concern**: C6 compares names, not types → **N/A**: deliberate and documented, so that the
   standard's `valid/skills-is-a-file` is not refused.
 
+### Review Phase (Round 1)
+
+Read head `0437d57`. Answers in full: `3-review-iter1-rebuttals.md` (not tracked).
+
+#### Gemini
+- Skipped (quota).
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: a pull request changing only the marketplace file passes the one-folder rule,
+  and `publish` does not run for it, so a hand edit can stay on `main` → **Addressed**:
+  `publish` now runs when the file changes and writes it again from `values/` (Deviations).
+  Refusing such pull requests outright is a new submission rule the spec does not have, and
+  a pull request outside `values/` is read by a maintainer before it is merged, as a change
+  to a workflow or to `browser/` is.
+- **Concern**: C6 is outside the approved spec and plan → **Rebutted**: decided by the
+  architect and put to the owner; the spec and plan follow the owner's answer (Deviations).
+- **Concern**: the pull request's state was `UNSTABLE` on `0437d57` → **Addressed**: both jobs
+  passed on `0437d57` (run started 00:53 UTC) and the pull request is `CLEAN`; the review was
+  read while that run was going.
+
+#### Claude (APPROVE)
+- **Concern**: a push refused by `main` would also stop the site's deploy → **Rebutted**:
+  the plan chose this, so the site and the marketplace file are published together or not at
+  all, and its risk table names the first run as the check. `main` had no branch protection
+  when the plan was written.
+- **Concern**: three documents give the Pages address before Pages is on → **Addressed**:
+  Follow-up Items now asks for Pages before the merge.
+- **Concern**: the C6 "remove" path reaches more than `POLICY.md` → **Addressed**: listed in
+  full under Deviations.
+- **Concern**: the one-folder step assumes GitHub made a merge commit → **Addressed**:
+  recorded in Follow-up Items.
+- **Concern**: `data-search` holds literal newlines → **Rebutted**: correct HTML, checked by
+  the tests; not taken.
+
 ## Lessons Learned
 
 ### What Went Well
@@ -686,8 +736,9 @@ For the owner:
 
 - Rule C6: keep or remove (item main-9). The spec and the plan are amended, or C6 reverted,
   on the answer.
-- Enable GitHub Pages with "GitHub Actions" as its source, ideally before the merge, so the
-  first `publish` run deploys.
+- Enable GitHub Pages with "GitHub Actions" as its source before the merge. `POLICY.md`, the
+  root `README.md` and `CONTRIBUTING.md` all give the site's address, which serves nothing
+  until Pages is on, and the first `publish` run deploys only if it is.
 
 After the merge, to observe and record:
 
@@ -701,6 +752,9 @@ After the merge, to observe and record:
 - The template on the first pull request opened in the web interface.
 - With the owner's agreement, a test package added by pull request and later removed.
 - A fork's pull request, when one arrives: its run read for the token's permissions.
+- The one-folder step reads `git diff HEAD^1 HEAD`, which is the pull request's change only
+  when the checkout is GitHub's merge commit. A pull request for which GitHub makes no merge
+  commit cannot be merged as it stands, but the assumption is noted here.
 
 For the architect:
 

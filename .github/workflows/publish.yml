@@ -10,12 +10,14 @@ on:
   push:
     branches: [main]
     # spec/ is here because the checker in it reads every package, by the standard's schemas
-    # and prompt files, and makes the marketplace entries. A run that changes nothing commits
-    # nothing.
+    # and prompt files, and makes the marketplace entries. The marketplace file is here so that
+    # a change made to it by hand and merged is overwritten by the file made from values/. A
+    # run that changes nothing commits nothing.
     paths:
       - "values/**"
       - "browser/**"
       - "spec/**"
+      - ".claude-plugin/marketplace.json"
       - ".github/workflows/publish.yml"
   workflow_dispatch:
 

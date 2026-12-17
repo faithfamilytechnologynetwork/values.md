@@ -155,7 +155,9 @@ into a new temporary directory, `marketplace values/` and `tests`. The repositor
   pull request, the one-folder rule over `git diff HEAD^1 HEAD` (the checkout is GitHub's
   merge commit, whose first parent is the base), then the browser's four commands.
 - `.github/workflows/publish.yml` runs on a push to `main` that touches `values/`,
-  `browser/`, `spec/` or the workflow itself, and by hand, on `main` only. Job `build`
+  `browser/`, `spec/`, the marketplace file or the workflow itself, and by hand, on `main`
+  only. The marketplace file is a trigger so that a hand edit merged without anything under
+  `values/` is overwritten. Job `build`
   (`contents: write`) builds the site, regenerates the marketplace file, commits and pushes it
   when it changed, and uploads the site. Job `deploy` (`pages: write`, `id-token: write`)
   publishes it to GitHub Pages. A failure before the commit publishes nothing.
