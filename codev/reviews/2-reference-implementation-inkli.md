@@ -435,8 +435,20 @@ diff for both of its rounds. Made after phase 6's last round (of `6492f8e`): `92
 `08192d3`, which change only the builder's thread file; porch's own commits; `d994d44`, this
 review with the architecture and lessons notes; and `7cc4cb9`, which takes the builder's thread
 and two spec-phase response files off the branch, as this repository keeps them off its
-branches. The pull request's first review round saw all of these, at `5186779`. The answers to
-that round are in the commit after it, which the pull request's second round is to review.
+branches. The pull request's first review round saw all of these, at `5186779`.
+
+After that round porch went to the `pr` gate with no second round, so two commits were seen by
+no reviewer:
+
+- `4d78aa1`, the answers to the first round and the architect's verify decision. It changes this
+  review (the Summary, the (service) criteria, the Tests criterion, the opening of the
+  deviations, Not verified, this section, the verify phase under Deviations from Plan, the
+  round's feedback, the decisions, Methodology Improvements and Follow-up Items); two
+  paragraphs of `reference/OPERATING.md` (the collection read when a conversation is set up,
+  and a machine that lets a socket bind any address); two comments, in
+  `reference/values_host/web.py` and `reference/tests/test_web.py`; and one blank line at the
+  end of `reference/tests/test_settings.py`. No code that runs changed.
+- The commit that adds this list, which changes only this section.
 
 ## Deviations from Plan
 
