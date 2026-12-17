@@ -1033,8 +1033,10 @@ comments. Files `2-phase_6-iter1-*.txt`; answers in `2-phase_6-iter1-rebuttals.m
   622 of 623 pass; the other runs `git ls-files`, and the image holds no repository by design.
 - Claude 2: `OPERATING.md` now says a conversation whose first turn was left while its servers
   connected goes on without them, and that a new conversation connects them again.
-- Claude 4: the browser's address in `OPERATING.md` was my guess, from no source. Removed;
-  the guide now says to set `BROWSER_URL` to the collection's site once it is published.
+- Claude 4: the browser's address in `OPERATING.md` was not seen live. Removed; the guide now
+  says to set `BROWSER_URL` to the collection's site once it is published. (Correction: the
+  round's answers and my message to the architect called it a guess from no source; it was
+  the root the architect gave in phase 5, expected but unseen.)
 - Claude 1 and 3 (part 7, the overrun past a limit) go into the review document as
   deviations. Claude 6 (the CI job first runs on the pull request) and 7 (the README's public
   address, to be filled in at verification) are carried.
