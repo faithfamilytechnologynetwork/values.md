@@ -318,13 +318,16 @@ def _mcp_failures(folder: Path, schema: dict) -> list[Failure]:
     if not path.is_file():  # a directory of that name, for one
         return _failures(["V7:not-json"])
     try:
-        declared = json.loads(path.read_bytes().decode("utf-8"), parse_constant=_json_constant)
-    except ValueError:  # covers bytes that are not UTF-8 and text that is not JSON
-        return _failures(["V7:not-json"])
+        try:
+            declared = json.loads(path.read_bytes().decode("utf-8"), parse_constant=_json_constant)
+        except ValueError:  # covers bytes that are not UTF-8 and text that is not JSON
+            return _failures(["V7:not-json"])
+        return schema_failures(schema, declared, "V7")
     except RecursionError:
-        # The document may well be valid JSON, so calling it invalid would be a wrong verdict.
+        # Too deep to parse, or parsed and too deep to check against the schema: which one
+        # depends on the interpreter. The document may well be valid, so calling it invalid
+        # would be a wrong verdict.
         raise CouldNotJudge(f"{path} is nested too deeply for this checker to read") from None
-    return schema_failures(schema, declared, "V7")
 
 
 def _link_failures(folder: Path) -> list[Failure]:
