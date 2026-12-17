@@ -104,6 +104,27 @@ def test_the_host_offers_a_server_no_capabilities_and_names_itself(tmp_path):
 
 
 @pytest.mark.parametrize("kind", ["http", "sse"])
+def test_a_connection_given_up_while_it_opens_closes_and_is_not_held(tmp_path, kind):
+    async def main():
+        async with tool_server(kind) as server:
+            network = network_for(server)
+            package = tool_package(tmp_path, {"stand-in": {"type": kind, "url": server.url}})
+            connecting = asyncio.create_task(tools.connect(package, QUICK, network.backend(), quota=standins.Uncounted()))
+            holding: list[asyncio.Task] = []
+            while not holding:
+                await asyncio.sleep(0)
+                holding = [task for task in asyncio.all_tasks() if task.get_coro().__qualname__ == "_Connection._hold"]
+            connecting.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await connecting
+            async with asyncio.timeout(5):
+                await asyncio.gather(*holding)
+            return len(holding), len(server.calls)
+
+    assert asyncio.run(main()) == (1, 0)
+
+
+@pytest.mark.parametrize("kind", ["http", "sse"])
 def test_a_tool_round_trip_in_a_turn(tmp_path, kind):
     """The model's call reaches the server, and the result goes back to the model only as a tool
     result. Both are kept: in the turn's outcome, the pane's conversation and what was sent.

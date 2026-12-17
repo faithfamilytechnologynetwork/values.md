@@ -171,7 +171,13 @@ class _Connection:
 
     async def open(self) -> None:
         self._task = asyncio.create_task(self._hold())
-        await self._ready.wait()
+        try:
+            await self._ready.wait()
+        except BaseException:
+            # Opening was given up, as when the request that asked for it was cancelled: the
+            # connection closes as soon as it is made, and is not held open with no owner.
+            self._closing.set()
+            raise
 
     async def close(self) -> None:
         self._closing.set()

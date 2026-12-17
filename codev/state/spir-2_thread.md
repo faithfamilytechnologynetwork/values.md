@@ -744,11 +744,16 @@ Also in this phase:
 - `reference/data/` now exists in a checkout, with a `.gitignore` that keeps everything in it out.
 - The tests now block the system's resolver as well as sockets: pytest-socket alone did not stop
   a name lookup, which can reach the network by itself.
+- A tool connection whose opening is given up (the request setting up the conversation
+  cancelled while its tools connect) now closes as soon as it is made. Before, its task held
+  the session open with no owner until the process ended. Found against item 6 of the phase
+  prompt's list; tested for both transports, and its break (the close not asked for) fails on
+  the test's 5-second bound.
 - Not covered by a test: the shield around the turn's cleanup (it matters only when the whole
   request is cancelled, as at a server stop) and `aclosing` in `_run` (the turn's task is never
   suspended at a yield when it is cancelled). Both are defensive.
 
-Tests: 595 offline tests pass (545 before this phase), with `ResourceWarning` and unraisable
+Tests: 597 offline tests pass (545 before this phase), with `ResourceWarning` and unraisable
 exceptions as errors; `ruff check --select F,E9` is clean. New: `tests/test_web.py` (41), and
 tests for the fault, the cut-off pane, `close_all`, `begin_today`, the fault in the log, `serve`
 (no key, no data directory, its wiring) and the blocked resolver.
