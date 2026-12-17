@@ -57,7 +57,8 @@ Each normative thing lives in one place, and every other mention is a checked co
   link's content is not judged.
 - Exit codes are the checker's and not the standard's: 0 valid, 1 invalid, 3 unsupported
   version, and 2 when no verdict could be reached (`could not judge`, for a `.mcp.json`
-  nested too deep to read). Any other unexpected exception surfaces as a traceback and a
+  nested too deep to parse, or parsed and too deep to check against its schema; which of the
+  two depends on the interpreter). Any other unexpected exception surfaces as a traceback and a
   non-zero exit, on purpose.
 - The checker runs from a checkout. It finds the schemas, prompt files and fixtures by path.
 
@@ -158,6 +159,8 @@ into a new temporary directory, `marketplace values/` and `tests`. The repositor
   (`contents: write`) builds the site, regenerates the marketplace file, commits and pushes it
   when it changed, and uploads the site. Job `deploy` (`pages: write`, `id-token: write`)
   publishes it to GitHub Pages. A failure before the commit publishes nothing.
+- Neither workflow pins Python: uv uses the runner's own, which can be a newer release than a
+  local one, with different recursion limits.
 - No test compares the committed marketplace file with a fresh generation. A submission may
   not touch the file, so such a test would fail on every pull request the collection is for.
 

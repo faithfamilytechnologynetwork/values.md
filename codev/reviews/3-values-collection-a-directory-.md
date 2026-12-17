@@ -7,10 +7,12 @@ submission check; the website's pages; search, filters and the defences against 
 the Claude Code marketplace file and the `publish` workflow; and the policy, the contributing
 guide and the pull request template. A new program in `browser/` reads `values/` only through
 the standard's checker. On the final tree porch's build check and its eight test commands
-pass, including the browser's 39 tests. Every success criterion is accounted for below. The
-four that need the owner's administrative action or a merged `main` are reported as not
-verified. One rule, C6, was added after the plan was approved, on the architect's decision,
-and waits for the owner's ruling.
+pass, including the browser's 39 tests, and so do both jobs on GitHub. The pull request's
+first run on GitHub found the standard's checker crashing on a deeply nested `.mcp.json`
+under the runner's Python. This project fixed that in the checker, outside its planned scope,
+on the architect's decision. Every success criterion is accounted for below. The four that need the owner's administrative action or a merged
+`main` are reported as not verified. One rule, C6, was added after the plan was approved, on
+the architect's decision, and waits for the owner's ruling.
 
 ## Spec Compliance
 
@@ -45,8 +47,8 @@ The submission check
   the collection rules and a trial build, and fails when any fails.** `checks.yml`: job
   `checker` runs the four commands; job `collection` runs `changes` (pull requests only),
   `check values/`, `build`, `marketplace` and `tests`, each a step, so the first failure fails
-  the job. The run on this project's own pull request is recorded under Records. (Phases 1, 2
-  and 4)
+  the job. The runs on this project's own pull request did all of this: the first failed at
+  `tests`, and the run after the checker's fix passed (Records). (Phases 1, 2 and 4)
 - [x] **Two folders, or one folder and a file outside `values/`, fail; one folder passes, and
   so does a change with nothing under `values/`.** `one_folder`, 13 cases, including a file
   directly inside `values/`, a rename between folders and within one, and names with a space,
@@ -56,9 +58,12 @@ The submission check
   `browser/fixtures/rules.json`, whose expected codes were written by hand. `accepted` passes.
   C6 has its own fixtures (Deviations). (Phases 1 and 5)
 - [x] **An invalid package, a later-version package and one whose `.mcp.json` the checker
-  cannot judge each fail C1.** `c1-invalid` (which also names an unlisted licence that must not
-  be reported), `c1-later-version`, and `could_not_judge`, which writes a `.mcp.json` nested
-  100,000 levels deep at test time and requires `C1:could-not-judge` and exit 2. (Phase 1)
+  cannot judge each fail C1.** `c1-invalid` (which also names an unlisted licence that must
+  not be reported), `c1-later-version`, and `could_not_judge`, which writes a `.mcp.json`
+  nested 100,000 levels deep at test time and requires `C1:could-not-judge` and exit 2. On
+  GitHub's runner the third first failed, because the standard's checker crashed on that file;
+  it passes there since the checker's fix in this phase (Records, "This project's pull
+  request"). (Phase 1 and review)
 - [x] **The four examples pass although `plain-speaking` has neither `version` nor `license`;
   an example declaring a local server fails C3.** Run: `check values/` accepts all four.
   `examples_exemption` asserts `plain-speaking` still lacks both fields and that
@@ -154,7 +159,9 @@ Scope
   `git diff --name-only main...HEAD` lists `POLICY.md`, `CONTRIBUTING.md`,
   `.github/pull_request_template.md`, the two workflows, `.claude-plugin/marketplace.json`,
   `README.md`, `spec/LICENSE.md`, `spec/compatibility.md`, `.codev/config.json` (porch's
-  checks) and Codev records. No package in `values/` changes.
+  checks) and Codev records. No package in `values/` changes. One more file under `spec/`
+  changes, outside the planned scope: the checker's `rules.py`, in one function, on the
+  architect's decision (Deviations).
 - [x] **The compatibility note says the repository ships a marketplace file and what
   installing a single-file package does; `consistency` passes.** The two sentences only. Run:
   `consistency` passes.
@@ -169,7 +176,43 @@ Scope
 These are the records of outside tools and checks by hand. They are copied here because
 reviewers read only tracked files.
 
-**This project's pull request.** _Filled in once the pull request's checks have run._
+**This project's pull request.** Pull request #7, first run on 2026-12-17 at 00:45 UTC
+(event `pull_request`, head `a6bdafe`), on GitHub's Ubuntu runner, where uv used the
+runner's CPython 3.14.4. This was the branch's first run on GitHub: `checks.yml` runs on a
+push only to `main`. Job `checker` passed. Job `collection`: the one-folder rule judged 86
+changed paths, exactly the pull request's 86 files, and held; the browser's `check values/`
+accepted the four packages; the trial build and the trial marketplace succeeded; `tests`
+failed, in `could_not_judge`.
+
+The failure is in the standard's checker, not in `browser/`. `rules._mcp_failures` turns a
+`RecursionError` into "could not judge" only while it parses `.mcp.json`. On the runner the
+100,000-level document parsed. The schema check that follows (`rules.py` line 327, then
+`schema_failures`) reached jsonschema's `type` keyword, which builds its message with the
+instance's `repr`, and that raised "RecursionError: Stack overflow (used 16344 kB) while
+getting the repr of an object". So on that interpreter the checker crashes with a traceback
+and exit 1, where `spec/README.md` promises "could not judge" and exit 2. It still fails
+closed: a pull request carrying such a file fails, and `publish` would publish nothing.
+Locally, on CPython 3.14.0 on macOS, parsing gives up between 20,000 and 30,000 levels, so
+the guard fires and every test passes.
+
+The architect decided on 2026-12-17 at 00:48 UTC that this pull request fixes it, in
+`_mcp_failures` alone, with no pinned Python, no change to any fixture's depth and nothing
+wider than `RecursionError` caught. Commit `9e73832` puts the schema check under the same
+`RecursionError` guard as the parse, while a `ValueError` is still read as "not JSON" only
+while parsing. Checked once by hand with stand-ins for the schema check: a `RecursionError`
+there now gives "could not judge", a `ValueError` there still propagates, and an ordinary
+`.mcp.json` gives the same result as before. The second run, at 00:51 UTC on head `9e73832`
+with CPython 3.14.4, passed both jobs: the one-folder rule judged 87 paths, the pull
+request's files, and `tests` passed all 39.
+
+Which path gives "could not judge" for the 100,000-level file: on macOS with CPython 3.14.0,
+the parse (observed: before the fix the local run already reported "could not judge", which
+only the parse guard could give, and parsing gives up between 20,000 and 30,000 levels); on
+the runner's CPython 3.14.4, the schema check (observed: the first run's traceback passes
+through `schema_failures`, so the file had parsed). The standard has no fixture of its own for
+a deeply nested `.mcp.json`. Its one deep fixture, `valid/metadata-deeply-nested`, is
+frontmatter, which the checker reads without recursion. `selftest` has no deliberate break
+for this guard. So the browser's `could_not_judge` is the only test of it.
 
 **The Claude Code trial** (phase 4). 2026-12-16 at 23:24 UTC, Claude Code 2.1.351, a fresh
 configuration directory, and a copy of `values/` and `.claude-plugin/` added as a local
@@ -262,6 +305,14 @@ its list page is 6,379 bytes.
 
 ## Deviations from Plan
 
+- **Review phase: a fix to the standard's checker, outside this project's planned scope.**
+  The spec says this project changes nothing under `spec/` beyond the licence index and two
+  sentences of the compatibility note. On the architect's decision of 2026-12-17 (00:48 UTC),
+  which lifts that for this one function, commit `9e73832` changes `_mcp_failures` in
+  `spec/checker/values_checker/rules.py`: the schema check now sits under the same
+  `RecursionError` guard as the parse. The evidence is the first run of this pull request on
+  GitHub, whose traceback ends "RecursionError: Stack overflow (used 16344 kB) while getting
+  the repr of an object", reached through `schema_failures` (Records).
 - **Phase 5: rule C6 was added after the plan was approved.** A package folder may hold at
   its top level only `VALUES.md`, `README.md`, `LICENSE`, `NOTICE`, `.mcp.json`, `skills/` and
   `references/`, compared by name exactly, and the rule applies to the examples. The reason is
@@ -523,6 +574,11 @@ All three asked for changes. Every point is answered in the plan's revision at `
   listed as not verified, not ticked.
 - **A reviewer lane that did not run.** Gemini was out of quota for all five implementation
   phases.
+- **The first run on GitHub came last.** `checks.yml` runs on pull requests and on pushes to
+  `main`, so the branch was never checked on GitHub until its pull request opened in this
+  phase. That run found the checker crashing under the runner's newer Python, where every
+  local run had passed. The architect lifted the scope for one function of the checker, and
+  the fix was made and seen to pass on the runner in the same phase.
 
 ### What Would Be Done Differently
 
@@ -530,6 +586,8 @@ All three asked for changes. Every point is answered in the plan's revision at `
   phase. Part 5's review of tools was written for servers alone.
 - Record a decision taken after a gate in a tracked file as it lands.
 - Run the cold reader last, after the final rule change, rather than first and again.
+- Get the workflow run on GitHub in phase 1, when the `collection` job was written, and not
+  first in the review phase.
 
 ### Methodology Improvements
 
@@ -539,6 +597,9 @@ All three asked for changes. Every point is answered in the plan's revision at `
   so that a round is not silently two-way.
 - A plan criterion that can be checked only after the merge, like the template, could be
   marked so in the plan, as the owner criteria are in the spec.
+- A builder's branch gets no CI run before its pull request. A protocol step that runs the
+  project's workflows on the branch at the first implementation phase (a draft pull request,
+  or a manual trigger) would find environment differences while they are cheap to fix.
 
 ## Architecture Updates
 
@@ -560,6 +621,9 @@ All three asked for changes. Every point is answered in the plan's revision at `
   "Checks and workflows", with the `collection` job and `publish`; the licences paragraph
   follows `spec/LICENSE.md`; the worked marketplace example's drift is noted under document
   consistency.
+- Routed: cold — `arch.md` "The checker": exit code 2 covers a `.mcp.json` too deep to parse
+  or to check, depending on the interpreter. "Checks and workflows": neither workflow pins
+  Python.
 - Routed: cold — `arch.md` Verified-Wrong Assumptions: Claude Code loads a package's hooks and
   other standard-layout components, so "other hosts ignore them" does not hold there; a
   package with no skill and no server installs in Claude Code and gives it nothing to use.
@@ -597,6 +661,13 @@ All three asked for changes. Every point is answered in the plan's revision at `
   - Applies when: a check runs over a branch's changed paths; does not apply when: the
     checkout is GitHub's merge commit, where `HEAD^1 HEAD` already starts at the base.
   - Came from: something that went wrong, caught in review.
+- Routed: cold — Tests that can fail — [From 3] Get the workflows run on GitHub early, and know
+  which interpreter they use: a test at a recursion limit passed on every local run and
+  failed on the runner's newer Python.
+  - Applies when: a test sits near a platform limit (recursion, stack depth, file names) or
+    the CI interpreter is not pinned; does not apply when: CI and local runs share one pinned
+    environment.
+  - Came from: something that went wrong (found only when the pull request opened).
 - Routed: cold — Writing a standard — [From 3] A cold reader tests only the version it was
   given; run it again after the text or rules change. Folded into the existing entry on
   second implementers.
@@ -605,7 +676,9 @@ All three asked for changes. Every point is answered in the plan's revision at `
 
 ## Flaky Tests
 
-No flaky tests encountered.
+No flaky tests encountered. Before the checker's fix, `could_not_judge` failed on GitHub's
+runner every time and passed locally every time: a difference of interpreter, not a flaky
+test (Records).
 
 ## Follow-up Items
 
@@ -631,6 +704,13 @@ After the merge, to observe and record:
 
 For the architect:
 
+- After the checker's fix, wording that describes the limit as reading only, left unedited:
+  `spec/README.md`, "Limits of the checker": "A `.mcp.json` nested many thousands of levels
+  deep is more than the checker can read." The checker's own message, unchanged by the fix,
+  still says the file "is nested too deeply for this checker to read". Outside `spec/`,
+  `POLICY.md` says such a file is "nested too deeply for the standard's checker to read".
+- The guard has no fixture or deliberate break in the standard's own tests; the browser's
+  `could_not_judge` is its only test.
 - The wording correction to `values/example-islam/README.md`, in a separate pull request of
   one file.
 - Loading the model `example-islam` declares, as the policy asks of a maintainer.

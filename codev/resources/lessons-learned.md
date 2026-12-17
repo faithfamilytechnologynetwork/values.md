@@ -38,6 +38,11 @@ Durable engineering lessons from work in this repository. Each one names what it
   and test the generator. Applies when submitters may not edit a generated file; not when each
   change regenerates it in the same pull request. Came from something that went right: two
   plan reviewers caught it before it was built.
+- [From 3] Get the workflows run on GitHub early, and know which interpreter they use: a test
+  at a recursion limit passed on every local run (CPython 3.14.0) and failed on the runner's
+  3.14.4, and the branch had no run on GitHub until its pull request opened. Applies when a
+  test sits near a platform limit or CI's interpreter is not pinned. Came from something that
+  went wrong.
 
 ## Outside tools and sources
 
