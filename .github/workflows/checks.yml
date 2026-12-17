@@ -1,5 +1,6 @@
-# Runs the standard's own checks on every pull request and on every push to main.
-# The same four commands are listed in spec/README.md.
+# Runs the standard's own checks, and the collection's, on every pull request and on every
+# push to main. The standard's four commands are listed in spec/README.md, and the
+# collection's in browser/README.md.
 name: checks
 
 on:
@@ -26,3 +27,27 @@ jobs:
         run: uv run --project spec/checker python -m values_checker consistency
       - name: check values/
         run: uv run --project spec/checker python -m values_checker check values/
+
+  collection:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # On a pull request the checkout is the merge commit, whose first parent is the base.
+          fetch-depth: 2
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Install the browser's environment
+        run: uv sync --project browser --locked
+      - name: one-folder rule
+        if: github.event_name == 'pull_request'
+        # bash with pipefail, so that a failed git diff fails the step.
+        shell: bash
+        run: git diff -z --name-only --no-renames HEAD^1 HEAD | uv run --project browser python -m values_browser changes
+      - name: collection rules
+        run: uv run --project browser python -m values_browser check values/
+      - name: trial build of the browser
+        run: uv run --project browser python -m values_browser build values/ --out ${{ runner.temp }}/site
+      - name: trial marketplace document
+        run: uv run --project browser python -m values_browser marketplace values/
+      - name: tests
+        run: uv run --project browser python -m values_browser tests

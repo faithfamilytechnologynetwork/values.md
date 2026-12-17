@@ -1,0 +1,50 @@
+# The collection's settings. A key that is missing or not known here stops the program.
+
+# The standard's own examples. Rules C2 and C5 are not applied to them, and the browser labels
+# each as an example from the standard.
+examples = [
+    "example-islam",
+    "example-principled-pluralism",
+    "example-roman-catholic",
+    "plain-speaking",
+]
+
+# Rule C2: the licences a package may name, as SPDX spells them. Compared exactly, case included.
+licences = [
+    "CC0-1.0",
+    "CC-BY-4.0",
+    "CC-BY-SA-4.0",
+    "CC-BY-ND-4.0",
+    "MIT",
+    "Apache-2.0",
+]
+
+# Rule C4: the most the files of one package may come to together, in bytes.
+size_limit_bytes = 10_000_000
+
+# The repository the site links into, and the branch its links name: for a package's folder,
+# its VALUES.md, its history, its README and its files, and for the policy, the standard and
+# the contributing guide.
+repository_url = "https://github.com/faithfamilytechnologynetwork/values.md"
+branch = "main"
+
+# The repository as Claude Code names a marketplace kept on GitHub (owner/name), and the
+# marketplace's own name. Together they make the two commands on each package's page.
+repository = "faithfamilytechnologynetwork/values.md"
+marketplace_name = "values-md"
+
+# The marketplace file's owner and its one-line description, which Claude Code shows.
+marketplace_owner = "The values.md project"
+marketplace_description = "The value systems in the values.md collection. Each is vouched for by its own steward, and listing is not endorsement."
+
+# The link to the reference chatbot with one value system chosen, with {name} where the
+# package's name goes. Empty until the chatbot has a public address: no page then shows a
+# "try it" link.
+chatbot_link = ""
+
+# What Claude Code was seen to do when asked to install a package with no declared server and
+# no skill, which gives it nothing it reads: "nothing-to-use" (it installs, and Claude Code
+# has nothing to use), "refused" (it cannot be installed there, and no commands are shown),
+# or "not-tried". Tried on 2026-12-16 with Claude Code 2.1.351: plain-speaking and
+# example-principled-pluralism each installed, with no skills, agents, hooks or servers.
+claude_code_single_file = "nothing-to-use"

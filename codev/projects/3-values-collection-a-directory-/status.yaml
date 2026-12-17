@@ -1,0 +1,85 @@
+id: '3'
+title: values-collection-a-directory-
+protocol: spir
+phase: review
+plan_phases:
+  - id: phase_1
+    title: Collection rules and the submission check
+    status: complete
+  - id: phase_2
+    title: The site's pages
+    status: complete
+  - id: phase_3
+    title: Search, filters and hostile text
+    status: complete
+  - id: phase_4
+    title: The marketplace file and publishing
+    status: complete
+  - id: phase_5
+    title: Policy, contributing guide and pull request template
+    status: complete
+current_plan_phase: null
+gates:
+  spec-approval:
+    status: approved
+    requested_at: '2026-11-21T05:32:53.704Z'
+    approved_at: '2026-12-16T21:23:51.979Z'
+  plan-approval:
+    status: approved
+    requested_at: '2026-12-16T21:47:05.003Z'
+    reviewers: 3 of 3 reviewers ran
+    approved_at: '2026-12-16T22:04:24.190Z'
+  pr:
+    status: pending
+    requested_at: '2026-12-17T01:04:18.519Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: Gemini quota reached (resets in 21h29m7s, by the provider''s message)'
+    pr: 7
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: true
+history:
+  - iteration: 1
+    plan_phase: phase_5
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /Users/mwk/Development/faithfamilytechnologynetwork/values.md/.builders/spir-3/codev/projects/3-values-collection-a-directory-/3-phase_5-iter1-gemini.txt
+        skipped: Gemini quota reached (resets in 22h15m56s, by the provider's message)
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /Users/mwk/Development/faithfamilytechnologynetwork/values.md/.builders/spir-3/codev/projects/3-values-collection-a-directory-/3-phase_5-iter1-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /Users/mwk/Development/faithfamilytechnologynetwork/values.md/.builders/spir-3/codev/projects/3-values-collection-a-directory-/3-phase_5-iter1-claude.txt
+started_at: '2026-11-21T05:17:11.578Z'
+updated_at: '2026-12-17T01:04:18.617Z'
+context_refreshes:
+  - boundary: enter:implement
+    offered_at: '2026-12-16T22:04:26.515Z'
+    acknowledged_at: '2026-12-16T22:05:13.151Z'
+  - boundary: plan-phase:phase_2
+    offered_at: '2026-12-16T22:19:35.891Z'
+    acknowledged_at: '2026-12-16T22:21:01.096Z'
+  - boundary: plan-phase:phase_3
+    offered_at: '2026-12-16T22:48:58.391Z'
+    acknowledged_at: '2026-12-16T22:50:24.592Z'
+  - boundary: plan-phase:phase_4
+    offered_at: '2026-12-16T23:19:47.927Z'
+    acknowledged_at: '2026-12-16T23:20:39.148Z'
+  - boundary: plan-phase:phase_5
+    offered_at: '2026-12-16T23:43:44.776Z'
+    acknowledged_at: '2026-12-16T23:44:33.196Z'
+  - boundary: enter:review
+    offered_at: '2026-12-17T00:33:49.658Z'
+    acknowledged_at: '2026-12-17T00:35:36.384Z'
+pr_history:
+  - phase: review
+    pr_number: 7
+    branch: builder/spir-3
+    created_at: '2026-12-17T00:53:16.089Z'
+pr_ready_for_human: true

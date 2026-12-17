@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "lookup": {
+      "type": "http",
+      "url": "https://lookup.example.org/mcp"
+    },
+    "local-tool": {
+      "command": "node",
+      "args": ["server.js"]
+    }
+  }
+}

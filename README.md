@@ -37,6 +37,10 @@ optional for an author.
 | [`spec/`](spec/) | Also the schemas, the three texts a host injects, and the fixtures. [`spec/README.md`](spec/README.md) is the index. |
 | [`values/`](values/) | The collection of value systems, one folder each. The first four are examples: [`plain-speaking`](values/plain-speaking/), [`example-principled-pluralism`](values/example-principled-pluralism/), [`example-islam`](values/example-islam/) and [`example-roman-catholic`](values/example-roman-catholic/). The three whose names begin `example-` are illustrations, and each says that it is not endorsed. |
 | [`spec/checker/`](spec/checker/) | A small Python program that applies the standard's validity rules to a package. |
+| <https://faithfamilytechnologynetwork.github.io/values.md/> | The collection's website: every value system in `values/`, with a page for each saying who vouches for it, the prompt an assistant is given, where questions are sent and how to install it. |
+| [`POLICY.md`](POLICY.md) | What the collection lists, what it does not, and who decides. |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to submit a value system. |
+| [`browser/`](browser/) | The program that applies the collection's rules, builds the website and writes the Claude Code marketplace file. |
 
 ## Checking a package
 
@@ -51,11 +55,28 @@ It prints `valid`, `invalid` with the rules that failed, or `unsupported version
 package. The first run installs the checker's environment, which uses the network. The check
 itself does not. [`spec/README.md`](spec/README.md) lists the other commands.
 
+## Installing from Claude Code
+
+This repository is also a Claude Code marketplace. Its file,
+[`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json), lists every package in
+`values/` and is regenerated after each change to the collection. In Claude Code:
+
+```
+/plugin marketplace add faithfamilytechnologynetwork/values.md
+/plugin install <name>@values-md
+```
+
+Claude Code gets a package's tools and skills, and not its prompt, because Claude Code does not
+read `VALUES.md`. A package with no declared server and no skill, such as one that is a
+`VALUES.md` alone, installs but gives Claude Code nothing to use yet.
+[`spec/compatibility.md`](spec/compatibility.md) has the detail.
+
 ## Licences
 
 The specification, the rationale and the compatibility note are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Everything else in the repository,
-including the schemas, the fixtures, the checker and the example packages, is under the MIT
-licence. See [`LICENSE`](LICENSE). The one exception is a text bundled inside a package that
-is in the public domain. Each such text states its source and its status.
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each package in `values/` is under
+the licence its own `VALUES.md` names, and the four example packages are under the MIT
+licence. A text bundled inside a package may state a status of its own, such as the public
+domain, with its source. Everything else in the repository, including the schemas, the
+fixtures, the checker and the browser, is under the MIT licence. See [`LICENSE`](LICENSE).
 [`spec/LICENSE.md`](spec/LICENSE.md) says which licence covers which file.

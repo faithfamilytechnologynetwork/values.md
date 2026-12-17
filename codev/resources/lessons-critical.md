@@ -14,7 +14,7 @@ MAINTAIN polices the cap and keeps the map in sync with lessons-learned.md's sec
 - Re-read a cited page at the source before stating what another format or tool does, and mark the claim documented, observed or inferred.
 - Record a criterion you could not run as "not verified"; do not work around a denied tool.
 - Do not commit while consultations are running, and list any commit made after the last review round as unreviewed.
-- Reviewers see only tracked files and often cannot run commands; put the evidence where they can read it.
+- Reviewers see only tracked files and often cannot run commands; put the evidence, and any decision taken after a gate, where they can read it.
 
 ## Map of lessons-learned.md (consult when…)
 - Writing a standard — consult when adding or changing a rule or its wording.

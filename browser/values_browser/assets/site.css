@@ -1,0 +1,155 @@
+/* The collection's one stylesheet. Plain text on a plain page. */
+
+:root {
+  color-scheme: light dark;
+  --text: #1f2328;
+  --muted: #59636e;
+  --rule: #d1d9e0;
+  --panel: #f6f8fa;
+  --link: #0b5cad;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e6edf3;
+    --muted: #9198a1;
+    --rule: #3d444d;
+    --panel: #161b22;
+    --link: #6cb6ff;
+  }
+}
+
+body {
+  margin: 0 auto;
+  max-width: 46rem;
+  padding: 1rem 1.25rem 3rem;
+  font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text);
+}
+
+a {
+  color: var(--link);
+}
+
+/* Hidden stays hidden, whatever display a rule below gives an element. */
+[hidden] {
+  display: none !important;
+}
+
+header {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+h1 {
+  font-size: 1.75rem;
+  margin: 1.5rem 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: 1.25rem;
+  margin: 2rem 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+h3 {
+  font-size: 1.05rem;
+  margin: 1.25rem 0 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+p, li, dd {
+  overflow-wrap: anywhere;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  padding: 0.75rem 1rem;
+  font-size: 0.9rem;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+}
+
+#filters {
+  margin: 1rem 0;
+  padding: 0.25rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+}
+
+#filters p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  margin: 0.5rem 0;
+}
+
+#filters label {
+  min-width: 8rem;
+  color: var(--muted);
+}
+
+#search {
+  flex: 1 1 14rem;
+}
+
+#filters input,
+#filters select {
+  font: inherit;
+}
+
+#packages {
+  list-style: none;
+  padding: 0;
+}
+
+.package {
+  border-top: 1px solid var(--rule);
+  padding: 0.5rem 0 0.75rem;
+}
+
+.package h2 {
+  margin-top: 0.75rem;
+}
+
+.marks {
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.marks li {
+  display: inline;
+}
+
+.marks li + li::before {
+  content: " · ";
+}
+
+footer {
+  margin-top: 3rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+}
