@@ -634,3 +634,42 @@ transactions per request build, on the loop's thread. For `OPERATING.md`: the ro
 deleted after each transaction, and what a deleted file leaves on the disk is beyond the host.
 
 545 offline tests pass. 42 deliberate breaks each failed and were put back.
+
+### Phase 4 review, iteration 3, and what is carried forward
+
+Codex and Claude both approved (Gemini skipped, quota). Phase 4 is done at `5e8a1cb`; porch
+advanced to phase 5. Its commits: `be1102e` (the phase), `6484844` (iteration 1's answers),
+`5e8a1cb` (iteration 2's).
+
+Everything carried to phase 5, in one place (from the notes above and Claude's last review):
+- At start, before anything is served: `log.quiet_libraries()`, then `Log.startup(listings)`
+  (spec part 7: the operator's record of what deploying consents to). Switch off uvicorn's
+  access log, which logs addresses.
+- Check the address read from `CLIENT_ADDRESS_HEADER` before it reaches `Limits`; `digest()`
+  raises `ValueError` on a non-address.
+- Read `Admission.run` through `contextlib.aclosing`, and release the admission if the stream
+  never starts.
+- In `Admission.run`'s `finally`, `ledger.visitor()` for the log line could raise and hide the
+  exception that ended the turn: take the stored form before the turn, or guard that call.
+- Run `Limits.sweep` on a timer, and touch the ledger from it, so the day's key goes at midnight
+  and not at the first use after.
+- Touch a conversation when its turn ends. Close a dropped conversation's tools off the request
+  path: closing a connection can wait up to the connect deadline.
+- The ledger and the limits are used only on the event loop's thread, never in a thread pool
+  (`check_same_thread`). Building a request makes a few small SQLite transactions
+  (`tool_calls_spent` per tool); fine at this scale, said in `OPERATING.md`.
+- Make the default data directory exist for a local run.
+
+For phase 6 (`reference/OPERATING.md`, `reference/README.md`) and the review:
+- The overrun past a limit, with the numbers above (architect's decision: a known limit, no
+  margin; the prepaid credit is the hard ceiling).
+- `secure_delete`, and that the rollback journal is deleted after each transaction; what a
+  deleted file leaves on the disk is beyond the host.
+- The plan's "about 600 requests a day" bound on visitor rows no longer follows, because
+  reservations are corrected down: restate it (rows are small and deleted daily; how many
+  addresses can be claimed depends on the address header's handling).
+- `counted_input` is the host's estimate in tokens (quarters), not a count.
+- The H4 reading, in the README, and as a finding in the review.
+- Readings to list in the review: `Log.startup` names only valid packages (refused and
+  unjudgeable ones are never active); `test_many_turns_started_at_once` asserting exactly 16 in
+  progress is the assertion most likely to flake on a loaded machine.
