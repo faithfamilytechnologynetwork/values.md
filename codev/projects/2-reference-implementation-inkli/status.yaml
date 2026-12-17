@@ -17,11 +17,11 @@ plan_phases:
     status: complete
   - id: phase_5
     title: The page
-    status: in_progress
+    status: complete
   - id: phase_6
     title: Deployment, documentation and checks
-    status: pending
-current_plan_phase: phase_5
+    status: in_progress
+current_plan_phase: phase_6
 gates:
   spec-approval:
     status: approved
@@ -36,8 +36,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 2
-build_complete: true
+iteration: 1
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_1
@@ -125,7 +125,7 @@ history:
         file: >-
           /Users/mwk/Development/faithfamilytechnologynetwork/values.md/.builders/spir-2/codev/projects/2-reference-implementation-inkli/2-phase_5-iter1-claude.txt
 started_at: '2026-11-21T03:08:34.425Z'
-updated_at: '2026-12-17T01:34:03.128Z'
+updated_at: '2026-12-17T01:41:36.556Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-16T22:28:54.967Z'
@@ -139,3 +139,5 @@ context_refreshes:
   - boundary: plan-phase:phase_5
     offered_at: '2026-12-17T00:30:26.676Z'
     acknowledged_at: '2026-12-17T00:31:55.242Z'
+  - boundary: plan-phase:phase_6
+    offered_at: '2026-12-17T01:41:36.460Z'
