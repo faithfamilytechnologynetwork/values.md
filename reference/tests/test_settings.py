@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import HOST_VARIABLES
 from values_host.provider import KEY_VARIABLE
 from values_host.settings import REPOSITORY, SettingError, Settings
 
@@ -158,4 +159,8 @@ def test_the_operator_s_guide_gives_every_setting_with_its_default():
             assert cell.startswith(f"the repository's `{field.default.relative_to(REPOSITORY).as_posix()}/`"), field.name
         else:
             assert cell.split(";")[0] == f"`{_written(field.default)}`", field.name
+
+
+def test_the_tests_clear_every_variable_the_host_reads():
+    assert HOST_VARIABLES == {variable for variable, _, _ in VARIABLES.values()} | {KEY_VARIABLE}
 

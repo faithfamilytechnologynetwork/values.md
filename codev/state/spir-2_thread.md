@@ -1005,3 +1005,36 @@ GitHub workflow's new job has not run yet: it runs on the pull request.
 
 **Not reviewed until phase 6's round:** `c3ceb61` (the layout, after phase 5's second round),
 `029e137` and this phase's commit.
+
+### Phase 6, review round 1 (2026-12-17, 02:04 to 02:10 UTC)
+
+Gemini skipped (quota). Codex REQUEST_CHANGES on two points; Claude APPROVE with seven
+comments. Files `2-phase_6-iter1-*.txt`; answers in `2-phase_6-iter1-rebuttals.md`.
+- Codex 1, part 7: not changed. The connection at the first turn is the architect's decision
+  of 01:44 UTC, and the review document records it as a deviation from our spec with the
+  reason.
+- Codex 2, accepted: the image now carries `spec/`, `values/` and `reference/` whole, as the
+  plan says. `reference/Dockerfile.dockerignore`, which Docker reads for the Dockerfile beside
+  it, keeps out environments, caches, `.env` files and the data directory's contents, and
+  `uv sync --no-cache` leaves no cache in the image. Checked: the image's `spec/` and
+  `values/` are exactly `git ls-files spec values`; no `.env`, database, cache or `.git` in the
+  image; the build context fell to 89 kB; the image is 406 MB (it was 459 MB). Railway's
+  builder is not documented as reading a Dockerfile's own ignore file (not checked); if it does
+  not, it builds from a clean clone, which holds only tracked files, so the image is the same.
+  The service again started as uid 999 on a volume owned by root, refused to start without the
+  key, and served the repository's page, script and stylesheet byte for byte.
+- Running the suite on Linux in the image found a fault: a test read the `HOST` the image
+  sets. The suite depended on the shell's environment (a developer with a key or a data
+  directory exported would also have been surprised). Now an autouse fixture removes every
+  variable the host reads, except in the live tests, which need the key, and a test holds its
+  list to the settings. Two breaks failed (the fixture clearing nothing, with the variables
+  exported; the list missing `HOST`). With `HOST`, `TINKER_API_KEY`, `DATA_DIRECTORY`,
+  `OPERATOR` and `PORT` exported, 623 pass. On Linux (in the image, Python 3.14.11, aarch64),
+  622 of 623 pass; the other runs `git ls-files`, and the image holds no repository by design.
+- Claude 2: `OPERATING.md` now says a conversation whose first turn was left while its servers
+  connected goes on without them, and that a new conversation connects them again.
+- Claude 4: the browser's address in `OPERATING.md` was my guess, from no source. Removed;
+  the guide now says to set `BROWSER_URL` to the collection's site once it is published.
+- Claude 1 and 3 (part 7, the overrun past a limit) go into the review document as
+  deviations. Claude 6 (the CI job first runs on the pull request) and 7 (the README's public
+  address, to be filled in at verification) are carried.

@@ -78,7 +78,7 @@ with `-m live`.
 | `values_host/` | The host: reading the collection, the panes, turns with the model, tools, the limits, the log and the web service. |
 | `values_host/static/` | The page: one HTML file, one script and one stylesheet, with no build step. |
 | `tests/` | The tests, with stand-ins for the model and for tool servers. |
-| `Dockerfile`, `start.sh` | The container the service runs in. |
+| `Dockerfile`, `Dockerfile.dockerignore`, `start.sh` | The container the service runs in. |
 | [`OPERATING.md`](OPERATING.md) | The operator's guide: deploying, the settings, the limits, the log and the off switch. |
 
 The host is under the MIT licence, in the repository's [`LICENSE`](../LICENSE).

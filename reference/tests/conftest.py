@@ -4,9 +4,11 @@ those marked `live`, which run only with `-m live`."""
 from __future__ import annotations
 
 import contextlib
+import inspect
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import tempfile
@@ -17,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from values_host import collection
+from values_host import collection, provider
 from values_host.ledger import Ledger
 from values_host.limits import Limits
 from values_host.log import Log
@@ -25,6 +27,11 @@ from values_host.settings import REPOSITORY, Settings
 
 FIXTURES = REPOSITORY / "spec" / "fixtures"
 COLLECTION = REPOSITORY / "values"
+
+# Every environment variable the host reads.
+HOST_VARIABLES = frozenset(
+    re.findall(r'read\.\w+\(\s*"([A-Z_]+)"', inspect.getsource(Settings.from_environment))
+) | {provider.KEY_VARIABLE}
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -44,6 +51,17 @@ def no_name_lookups(request, monkeypatch) -> None:
         raise OSError("a name lookup in a test that may not use the network")
 
     monkeypatch.setattr(socket, "getaddrinfo", refused)
+
+
+@pytest.fixture(autouse=True)
+def no_settings_from_outside(request, monkeypatch) -> None:
+    """A test sees the host's defaults, or what it sets itself, and never a variable the shell
+    running the suite exports, such as a key, a data directory or the container's HOST. The live
+    tests keep the environment, for the key."""
+    if request.node.get_closest_marker("live"):
+        return
+    for name in HOST_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
 
 
 def fixture_entries() -> list[dict]:

@@ -22,7 +22,7 @@ Create a service from the GitHub repository, and set:
 | Variable | `TINKER_API_KEY`, the provider's key. Seal it, so that its value is never shown again. |
 | Variable | `OPERATOR=the values.md project`, the name the page gives for who runs the service. |
 | Variable | `CLIENT_ADDRESS_HEADER=X-Real-IP`, the header Railway's proxy gives the visitor's address in. |
-| Variable | `BROWSER_URL=https://faithfamilytechnologynetwork.github.io/values.md/`, once the collection's site is published there. |
+| Variable | `BROWSER_URL`, the address of the collection's site, once it is published. Until then leave it unset. |
 | Networking | Generate a domain, with its port set to `8000`, the port the service listens on (`PORT`). |
 
 Leave `RAILWAY_RUN_UID` unset. Railway mounts the volume owned by root. The container starts
@@ -126,7 +126,9 @@ not, a client can claim any address, and the limit on one visitor does not hold.
 **Tool servers.** Setting up panes connects nothing. A pane's tool servers are connected in
 its first turn, once the limits have admitted it, so a refused message connects none, and a
 visitor has one turn in progress at a time. A turn whose visitor leaves while its servers are
-connecting ends only when they are closed. A patient visitor can still open connections one
+connecting ends only when they are closed, and for the rest of that conversation those panes
+say that the connection was closed and go on without their tool servers; a new conversation
+connects them again. A patient visitor can still open connections one
 after another without a model request, by leaving each first turn while it connects. This is
 a known limit, and the off switch is the remedy. Calls, as distinct from connections, are
 limited to `TOOL_CALLS_PER_DAY` for each server.
@@ -152,7 +154,7 @@ After each turn, there is one line with `"event": "turn"`:
 
 - `time`, when the turn began, and `duration`, in seconds;
 - `visitor`, the visitor's stored form for that day: a digest of the address with the day's
-  key, which cannot be read back and changes every day;
+  key, which is different every day and does not give the address to anyone without that key;
 - `charged`, what the turn added to the day's totals;
 - for each pane, `kind` and `package`; `fell_back`, true when a declared model failed to load;
   `outcome`, a word for how it ended; `answered`, the model requests the provider answered;
@@ -177,6 +179,9 @@ At the first minute after midnight UTC, everything kept for the day before is de
 SQLite overwrites what it deletes (`secure_delete`), so no day's key or stored forms are left
 in the file. SQLite's rollback journal is deleted after each transaction. What the volume's
 storage keeps of a deleted file, below the file system, is beyond the host.
+
+While a day lasts, anyone who can read this file can recover an address from its stored form,
+by trying every address with the day's key. Let nobody but the operator reach the volume.
 
 There is one row for each address that sent a message that day. A row is small, and the rows
 go at midnight. How many rows one person can make depends on the address header, above.
