@@ -404,7 +404,7 @@ def test_the_501st_call_in_a_day_to_a_tool_server_is_not_made_and_its_tools_are_
             package = tool_package(tmp_path / "collection", {"stand-in": {"url": server.url}})
             for _ in range(499):
                 s.ledger.take_tool_call(server.url)
-            toolbox = await tools.connect(package, s.settings, network_for(server).backend(), quota=s.ledger)
+            toolbox = await standins.connected(package, s.settings, network_for(server).backend(), quota=s.ledger)
             try:
                 panes = [pane.with_package(package, s.settings)]
                 panes[0].tools = toolbox
@@ -437,3 +437,17 @@ def test_the_501st_call_in_a_day_to_a_tool_server_is_not_made_and_its_tools_are_
     assert "tools" not in model.received[1].body
     assert outcome.reply is not None
     assert "look_up" in offered_again
+
+
+def test_a_server_that_has_had_the_day_s_calls_is_said_before_the_pane_s_first_turn(tmp_path, service):
+    s = service(tool_calls_per_day=1)
+    package = tool_package(tmp_path / "collection", {"stand-in": {"url": "https://tools.example/mcp"}})
+    toolbox = tools.Toolbox(package, s.settings, quota=s.ledger)
+    before = toolbox.lines
+    s.ledger.take_tool_call("https://tools.example/mcp")
+    assert before == ["Questions in this pane may be sent to the tool server stand-in, at https://tools.example/mcp."]
+    assert toolbox.lines == [
+        "The tool server stand-in, at https://tools.example/mcp, is not available for the rest of today: this "
+        "service makes at most 1 calls a day to one tool server, and has made them to this one today. It is "
+        "available again after midnight UTC."
+    ]

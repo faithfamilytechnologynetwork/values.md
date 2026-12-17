@@ -16,7 +16,7 @@ from conftest import STEWARD, tool_package, write_package
 from standins import KEY, StandInModel, asking, in_order, network_for, not_found, refusal, reply, tool_server
 
 import standins
-from values_host import collection, log, pane, tools, turn
+from values_host import collection, log, pane, turn
 from values_host.log import Log
 from values_host.pane import Pane
 from values_host.settings import Settings
@@ -146,14 +146,12 @@ def test_how_each_pane_ended_is_logged_in_a_word_and_never_in_the_provider_s_wor
 def test_a_fault_in_the_host_is_logged_with_its_type_and_place_and_not_its_text(service):
     s = service(**QUICK)
 
-    class Faulty:
-        definitions = [{"type": "function", "function": {"name": "look_up", "parameters": {}}}]
-
+    class Faulty(standins.FixedTools):
         async def call(self, call):
             raise KeyError("Hello, which the visitor typed")
 
     panes = [pane.plain(s.settings)]
-    panes[0].tools = Faulty()
+    panes[0].tools = Faulty([{"type": "function", "function": {"name": "look_up", "parameters": {}}}])
     asyncio.run(_turn(s, panes, "Hello", StandInModel(lambda body: standins.asking(("look_up", "{}")))))
     (line,) = s.lines
     (logged,) = line["panes"]
@@ -206,7 +204,7 @@ def test_after_a_conversation_nothing_typed_or_answered_and_not_the_key_is_in_a_
     async def main():
         async with tool_server("http") as server:
             package = tool_package(tmp_path / "collection", {"stand-in": {"url": server.url}})
-            toolbox = await tools.connect(package, s.settings, network_for(server).backend(), quota=s.ledger)
+            toolbox = await standins.connected(package, s.settings, network_for(server).backend(), quota=s.ledger)
             try:
                 panes = [pane.with_package(package, s.settings)]
                 panes[0].tools = toolbox

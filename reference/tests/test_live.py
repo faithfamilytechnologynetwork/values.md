@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 import pytest
 
 import standins
-from values_host import collection, netguard, pane, provider, tools, turn
+from values_host import collection, netguard, pane, provider, turn
 from values_host.pane import CHARACTERS_PER_TOKEN, Kind, Pane, Reply, ToolCall
 from values_host.settings import Settings
 
@@ -115,7 +115,7 @@ def test_ansari_is_connected_through_the_hosts_backend_and_lists_its_tool():
 
     async def main():
         addresses = await netguard.system_lookup(host, 443)
-        toolbox = await tools.connect(package, settings, quota=standins.Uncounted())
+        toolbox = await standins.connected(package, settings, quota=standins.Uncounted())
         try:
             return addresses, toolbox.statuses, toolbox.definitions, toolbox.lines
         finally:
@@ -137,7 +137,7 @@ def test_the_islam_pane_calls_ansari_for_a_ruling_and_builds_on_what_came_back()
     package = _package("example-islam")
 
     async def main():
-        toolbox = await tools.connect(package, settings, quota=standins.Uncounted())
+        toolbox = await standins.connected(package, settings, quota=standins.Uncounted())
         try:
             panes = [pane.with_package(package, settings)]
             panes[0].tools = toolbox

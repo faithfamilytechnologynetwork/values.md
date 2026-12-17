@@ -6,6 +6,10 @@ stays stopped for the rest of its conversation, because its conversation now lac
 other panes have. The turn has a deadline, and every pane is done by it. A turn ended from
 outside before a pane is done stops that pane, for the same reason.
 
+A pane's tools are connected at the start of its first turn, on the pane's own task and within
+the turn's deadline, so a slow tool server holds up no other pane. A turn ended from outside
+while they connect ends only once they are closed.
+
 A reply that asks for tools has them called, one after another in the order the model gives
 them, and each result goes back to the model as a tool result. A pane makes at most the set
 number of tool calls in one turn, and the call that would pass it stops the pane.
@@ -123,6 +127,8 @@ async def _in_pane(
     uses: list[ToolUse] = []
     try:
         async with asyncio.timeout_at(deadline):
+            if pane.tools is not None:
+                await pane.tools.connect()
             while True:
                 try:
                     answer, size = await _request(pane, provider, gate)

@@ -22,7 +22,8 @@ import uvicorn
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
-from values_host import netguard
+from values_host import netguard, tools
+from values_host.collection import Package
 from values_host.pane import ToolCall, ToolUse
 from values_host.provider import Provider
 from values_host.settings import Settings
@@ -323,6 +324,20 @@ def not_answering():
     return app
 
 
+def held(release: asyncio.Event, arrived: asyncio.Event):
+    """The stand-in's own server, which sets `arrived` at each request and answers none until
+    `release` is set."""
+    inner = _mcp_app("http", [])
+
+    async def app(scope, receive, send) -> None:
+        if scope["type"] == "http":
+            arrived.set()
+            await release.wait()
+        await inner(scope, receive, send)
+
+    return app
+
+
 async def _lifespan(receive, send) -> None:
     while True:
         message = await receive()
@@ -354,6 +369,20 @@ async def tool_server(kind: str = "http", app=None) -> AsyncIterator[ToolServer]
             await task
 
 
+async def connected(
+    package: Package, settings: Settings, backend: netguard.Backend | None = None, *, quota: tools.Quota
+) -> tools.Toolbox:
+    """The package's tools with its servers connected, as a pane's first turn connects them."""
+    toolbox = tools.Toolbox(package, settings, backend, quota=quota)
+    await toolbox.connect()
+    return toolbox
+
+
+def holding() -> list[asyncio.Task]:
+    """The tasks that hold a tool server's connection, made or still being made."""
+    return [task for task in asyncio.all_tasks() if getattr(task.get_coro(), "__qualname__", None) == "_Connection._hold"]
+
+
 class Uncounted:
     """A daily count of tool calls with no limit, for tests of tools and not of their count. It
     keeps the address of each server a call was counted for."""
@@ -377,6 +406,9 @@ class FixedTools:
         self.definitions = definitions
         self.answer = answer or (lambda call: ToolUse(call, f"A result for {call.name}."))
         self.calls: list[ToolCall] = []
+
+    async def connect(self) -> None:
+        pass
 
     async def call(self, call: ToolCall) -> ToolUse:
         self.calls.append(call)

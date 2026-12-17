@@ -6,9 +6,11 @@
   gives the commit being served and the panes a visitor sees first.
 - `POST /api/conversation` sets up the panes a visitor chose, named by the identifiers the
   offers give, as a new conversation. A pane is never named by a package, a model or a tool
-  address, so a visitor can only choose among the offers.
+  address, so a visitor can only choose among the offers. It connects no tool server.
 - `POST /api/turn` sends one message to every pane. It answers as a stream of JSON lines: one for
-  each pane as soon as it is done, then a last line.
+  each pane as soon as it is done, then a last line. The first turn the limits admit connects the
+  panes' tool servers, so a refused turn connects none. A turn the visitor abandons while they
+  connect is over, and its visitor may start another, only once they are closed.
 - `GET /api/sent/{pane}` gives exactly what that pane's model was last sent.
 
 A conversation is tied to its browser by a cookie that holds the process's own random start
@@ -38,7 +40,7 @@ import ipaddress
 import json
 import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
@@ -150,7 +152,7 @@ class Conversation:
     back keeps its place and its toolbox."""
 
     panes: list[Pane]
-    toolboxes: list[tools.Toolbox | None] = field(default_factory=list)
+    toolboxes: list[tools.Toolbox | None]
     turning: bool = False
 
     async def aclose(self) -> None:
@@ -321,7 +323,7 @@ class _Web:
                 lines.append(f"It answers in place of the fine-tuned model {failed.address}, which could not be loaded.")
             lines.append(f"The prompt is injected, and its core is reinjected about every {package.interval:,} tokens.")
         if tool_lines is None:
-            tool_lines = [tools.Status(server, server.remote).line for server in package.servers]
+            tool_lines = [tools.Status(server, connected=False).line for server in package.servers]
         return {"title": package.name, "lines": lines, "source": self._source(package), "tools": tool_lines}
 
     def _pane_head(self, conversation: Conversation, index: int) -> dict:
@@ -349,32 +351,23 @@ class _Web:
             replacing, old = current
             if old.turning:
                 raise _Answer(409, CHANGING)
-        made = Conversation([_pane(choice, self.settings) for choice in choices])
-        made.toolboxes = [None] * len(made.panes)
+        panes = [_pane(choice, self.settings) for choice in choices]
+        made = Conversation(panes, [self._toolbox(each) for each in panes])
+        for each, toolbox in zip(made.panes, made.toolboxes, strict=True):
+            each.tools = toolbox
         try:
             identifier = self.limits.open(address, made, replacing=replacing)
         except Full as full:
             raise _refused(full) from None
-        try:
-            await asyncio.gather(*(self._connect(made, index) for index in range(len(made.panes))))
-        except BaseException:
-            self.limits.close(identifier)
-            raise
-        for each, toolbox in zip(made.panes, made.toolboxes, strict=True):
-            each.tools = toolbox
         response = JSONResponse({"panes": [self._pane_head(made, index) for index in range(len(made.panes))]})
         response.headers.append("set-cookie", f"{COOKIE}={self.token}.{identifier}; Path=/; Secure; HttpOnly; SameSite=Strict")
         return response
 
-    async def _connect(self, made: Conversation, index: int) -> None:
-        """Connects one pane's tools and keeps its toolbox in the conversation at once, so that a
-        set-up given up part way still closes what it connected."""
-        made.toolboxes[index] = await self._toolbox(made.panes[index])
-
-    async def _toolbox(self, shown: Pane) -> tools.Toolbox | None:
+    def _toolbox(self, shown: Pane) -> tools.Toolbox | None:
+        """The pane's tools, not connected yet: its first turn connects them."""
         if shown.package is None or not shown.package.servers:
             return None
-        return await tools.connect(shown.package, self.settings, self.backend, quota=self.ledger)
+        return tools.Toolbox(shown.package, self.settings, self.backend, quota=self.ledger)
 
     def _current(self, request: Request) -> tuple[str, Conversation] | None:
         """The conversation the cookie names, or None when there is none, for whatever reason."""

@@ -36,6 +36,8 @@ ADDRESS = "192.0.2.1"
 OTHER = "198.51.100.2"
 FIRST = ["plain", "package/example-islam", "package/example-roman-catholic", "package/example-principled-pluralism"]
 QUICK = {"model_deadline": 5, "turn_deadline": 10, "tool_connect_deadline": 5, "tool_call_deadline": 5}
+ANSARI = "Questions in this pane may be sent to the tool server ansari, at https://mcp.ansari.chat/mcp."
+STAND_IN = "Questions in this pane may be sent to the tool server stand-in, at https://tools.example/mcp."
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 REPOSITORY_URL = "https://github.com/faithfamilytechnologynetwork/values.md"
 # Written out here, not taken from the module, so that any change to the policy fails this test.
@@ -180,10 +182,7 @@ def test_the_first_page_has_the_plain_pane_and_the_three_examples_in_mode_a(run)
         ]
         assert head["source"]["path"] == f"values/{name}"
     assert islam["lines"][0] == "Steward: The values.md project. Kind of claim: organization."
-    assert islam["tools"] == [
-        "The tool server ansari, at https://mcp.ansari.chat/mcp, is not connected: "
-        "it could not be reached (ConnectError)."
-    ]
+    assert islam["tools"] == [ANSARI]
     assert catholic["tools"] == pluralism["tools"] == []
 
 
@@ -320,7 +319,8 @@ def test_the_fine_tuned_pane_says_what_it_gives_up_and_is_not_among_the_first(ru
         f"Model: the fine-tuned model {declared['address']}, which this package declares.",
         "The prompt is not injected, and nothing is reinjected.",
     ]
-    assert head == declared["head"] | {"tools": head["tools"]}
+    assert head["tools"] == [ANSARI]
+    assert head == declared["head"]
 
 
 def test_with_declared_models_switched_off_no_fine_tuned_pane_is_offered(run):
@@ -628,7 +628,7 @@ def test_a_tool_s_markup_reaches_the_page_as_text(tmp_path):
 
     conversation, lines = asyncio.run(main())
     (head,) = conversation["panes"]
-    assert head["tools"] == ["Questions in this pane may be sent to the tool server stand-in, at https://tools.example/mcp."]
+    assert head["tools"] == lines[0]["head"]["tools"] == [STAND_IN]
     (use,) = lines[0]["tools"]
     assert use == {
         "name": "look_up",
@@ -962,6 +962,216 @@ def test_a_fine_tuned_model_that_fails_to_load_changes_its_pane_s_head(run):
     assert line["head"]["lines"][2].startswith("It answers in place of the fine-tuned model thinkingmachines/")
 
 
+# The tool servers, connected in a conversation's first turn.
+
+
+@contextlib.asynccontextmanager
+async def with_tool_server(tmp_path: Path, script: Callable[[dict], Step] = _answering, *, app=None, **changes):
+    """The service on a collection of one package whose tool server is the stand-in, or runs
+    `app`. Gives the site and the network the server is reached over."""
+    async with tool_server("http", app) as server:
+        collection = tmp_path / "collection"
+        tool_package(collection, {"stand-in": {"type": "http", "url": server.url}})
+        network = network_for(server)
+        async with started(
+            tmp_path / "data", script, backend=network.backend(), collection=collection, **{**QUICK, **changes}
+        ) as site:
+            yield site, network
+
+
+TOOL_PANE = "package/a-tool-package"
+
+
+def test_setting_up_and_replacing_conversations_connects_no_tool_server(tmp_path):
+    async def main():
+        async with with_tool_server(tmp_path) as (site, network):
+            async with site.client() as client:
+                heads = []
+                for _ in range(5):
+                    response = await client.post("/api/conversation", json={"panes": [TOOL_PANE] * 5})
+                    assert response.status_code == 200
+                    heads += response.json()["panes"]
+                await asyncio.sleep(0.05)
+            return network.lookups, network.connected, len(standins.holding()), heads
+
+    lookups, connected, held, heads = asyncio.run(main())
+    assert (lookups, connected, held) == ([], [], 0)
+    # The pane says before anything is connected where its questions may go.
+    assert [head["tools"] for head in heads] == [[STAND_IN]] * 25
+
+
+def test_a_refused_turn_connects_no_tool_server(tmp_path):
+    release = asyncio.Event()
+
+    def script(body: dict) -> Step:
+        return reply(release=release)
+
+    async def main():
+        async with with_tool_server(tmp_path, script, model_requests=3) as (site, network):
+            answers = {}
+            async with site.client(ADDRESS) as client:
+                await client.post("/api/conversation", json={"panes": [TOOL_PANE]})
+                answers["long"] = await client.post("/api/turn", json={"text": "x" * 4_001})
+                answers["empty"] = await client.post("/api/turn", json={"text": " "})
+                # Another conversation of the same visitor has a turn in progress.
+                mine = client.cookies["conversation"]
+                client.cookies.clear()
+                await client.post("/api/conversation", json={"panes": ["plain", "plain"]})
+                exchange = Exchange(site.app, "/api/turn", {"text": "Hello"}, client.cookies["conversation"])
+                client.cookies.clear()
+                task = asyncio.create_task(exchange.run())
+                await exchange.until(lambda: site.model.in_progress == 2)
+                answers["in progress"] = await client.post(
+                    "/api/turn", json={"text": "Hello"}, headers={"cookie": f"conversation={mine}"}
+                )
+            async with site.client(OTHER) as client:
+                await client.post("/api/conversation", json={"panes": [TOOL_PANE, TOOL_PANE]})
+                answers["busy"] = await client.post("/api/turn", json={"text": "Hello"})
+                site.ledger.reserve(OTHER, Decimal("0.50"))
+                answers["spent"] = await client.post("/api/turn", json={"text": "Hello"})
+            release.set()
+            await task
+            return {name: answer.status_code for name, answer in answers.items()}, network.lookups, network.connected
+
+    statuses, lookups, connected = asyncio.run(main())
+    assert statuses == {"long": 413, "empty": 400, "in progress": 409, "busy": 503, "spent": 429}
+    assert (lookups, connected) == ([], [])
+
+
+def test_the_first_turn_connects_the_tools_and_they_stay_for_the_conversation(tmp_path):
+    script = standins.in_order(
+        asking(("look_up", '{"question": "One"}')), reply("First."), asking(("look_up", '{"question": "Two"}')), reply("Second.")
+    )
+
+    async def main():
+        async with with_tool_server(tmp_path, script) as (site, network):
+            async with site.client() as client:
+                held = []
+                (first,) = await _converse(client, [TOOL_PANE], "One")
+                held.append(standins.holding())
+                response = await client.post("/api/turn", json={"text": "Two"})
+                second = [json.loads(line) for line in response.text.splitlines()]
+                held.append(standins.holding())
+            return first, second, held
+
+    first, second, (after_first, after_second) = asyncio.run(main())
+    for line in (first[0], second[0]):
+        assert [use["failed"] for use in line["tools"]] == [False]
+        assert line["head"]["tools"] == [STAND_IN]
+    assert len(after_first) == 1 and after_second == after_first
+
+
+def test_a_server_that_cannot_be_reached_is_said_when_the_first_turn_finds_out(run):
+    async def check(site):
+        async with site.client() as client:
+            response = await client.post("/api/conversation", json={"panes": ["package/example-islam"]})
+            turn = await client.post("/api/turn", json={"text": "Hello"})
+        return response.json()["panes"][0], json.loads(turn.text.splitlines()[0])
+
+    before, line = run(check)
+    assert before["tools"] == [ANSARI]
+    assert line["reply"] == {"text": "An answer."}
+    assert line["head"]["tools"] == [
+        "The tool server ansari, at https://mcp.ansari.chat/mcp, is not connected: "
+        "it could not be reached (ConnectError)."
+    ]
+
+
+def test_a_tool_server_slow_to_connect_holds_up_no_other_pane(tmp_path):
+    release, arrived = asyncio.Event(), asyncio.Event()
+
+    async def main():
+        async with with_tool_server(tmp_path, app=standins.held(release, arrived)) as (site, _):
+            async with site.client() as client:
+                await client.post("/api/conversation", json={"panes": [TOOL_PANE, "plain"]})
+                exchange = Exchange(site.app, "/api/turn", {"text": "Hello"}, client.cookies["conversation"])
+            task = asyncio.create_task(exchange.run())
+            await exchange.until(lambda: arrived.is_set() and len(exchange.lines()) == 1)
+            first = exchange.lines()
+            release.set()
+            await task
+            return first, exchange.lines()
+
+    first, lines = asyncio.run(main())
+    assert [line["pane"] for line in first] == [1]
+    assert [line.get("pane") for line in lines] == [1, 0, None]
+    assert lines[1]["reply"] == {"text": "An answer."}
+
+
+def test_a_turn_abandoned_while_its_tools_connect_keeps_the_visitor_s_turn_until_they_are_closed(tmp_path):
+    """The visitor leaves while the tool server has not answered. Until the connection is
+    closed, the turn's places are held and the visitor can start no other turn, in this
+    conversation or another, so nothing more is connected. Then they can."""
+    release, arrived = asyncio.Event(), asyncio.Event()
+
+    async def main():
+        async with with_tool_server(tmp_path, app=standins.held(release, arrived)) as (site, network):
+            async with site.client() as client:
+                await client.post("/api/conversation", json={"panes": [TOOL_PANE]})
+                first = client.cookies["conversation"]
+                client.cookies.clear()
+                await client.post("/api/conversation", json={"panes": [TOOL_PANE]})
+                second = client.cookies["conversation"]
+                client.cookies.clear()
+                exchange = Exchange(site.app, "/api/turn", {"text": "Hello"}, first)
+                task = asyncio.create_task(exchange.run())
+                await exchange.until(arrived.is_set)
+                exchange.gone.set()
+                await asyncio.sleep(0.05)
+                waiting = (task.done(), len(standins.holding()), site.web.limits.places)
+                connected = list(network.connected)
+                refused = [
+                    await client.post("/api/turn", json={"text": "Again"}, headers={"cookie": f"conversation={cookie}"})
+                    for cookie in (first, second)
+                ]
+                changed = await client.post(
+                    "/api/conversation", json={"panes": ["plain"]}, headers={"cookie": f"conversation={first}"}
+                )
+                nothing_more = network.connected == connected
+                release.set()
+                await task
+                closed = (len(standins.holding()), site.web.limits.places)
+                accepted = [
+                    await client.post("/api/turn", json={"text": "Again"}, headers={"cookie": f"conversation={cookie}"})
+                    for cookie in (first, second)
+                ]
+                return waiting, refused, changed, nothing_more, closed, accepted, site.turns, site.model.received
+
+    waiting, refused, changed, nothing_more, closed, accepted, turns, received = asyncio.run(main())
+    assert waiting == (False, 1, 1)
+    assert [(answer.status_code, answer.json()) for answer in refused] == [(409, {"message": IN_PROGRESS})] * 2
+    assert (changed.status_code, changed.json()) == (409, {"message": web.CHANGING})
+    assert nothing_more
+    assert closed == (0, 0)
+    assert [answer.status_code for answer in accepted] == [200, 200]
+    stopped, answered = (json.loads(answer.text.splitlines()[0]) for answer in accepted)
+    # The pane that was cut off stays stopped, and says that it is no longer connected.
+    assert stopped["stopped"] == turn.CUT_OFF
+    assert stopped["head"]["tools"] == [
+        "The tool server stand-in, at https://tools.example/mcp, is not connected: its connection was closed."
+    ]
+    assert answered["reply"] == {"text": "An answer."}
+    # The abandoned turn sent the model nothing and was charged nothing. Its line says so.
+    assert len(received) == 1
+    assert (turns[0]["charged"], turns[0]["panes"][0]["outcome"]) == ("0", "unfinished")
+
+
+def test_a_turn_abandoned_while_a_server_never_answers_ends_at_the_connect_deadline(tmp_path):
+    async def main():
+        async with with_tool_server(tmp_path, app=standins.not_answering(), tool_connect_deadline=0.3) as (site, network):
+            async with site.client() as client:
+                await client.post("/api/conversation", json={"panes": [TOOL_PANE]})
+                exchange = Exchange(site.app, "/api/turn", {"text": "Hello"}, client.cookies["conversation"])
+                task = asyncio.create_task(exchange.run())
+                await exchange.until(lambda: len(network.connected) > 0)
+                exchange.gone.set()
+                async with asyncio.timeout(5):
+                    await task
+                return len(standins.holding()), site.web.limits.places
+
+    assert asyncio.run(main()) == (0, 0)
+
+
 # The turn's end, however the visitor's connection ends.
 
 
@@ -1077,7 +1287,7 @@ def test_stopping_closes_every_conversation_s_tools(tmp_path):
                 tmp_path / "data", backend=network_for(server).backend(), collection=tmp_path / "collection", **QUICK
             ) as site:
                 async with site.client() as client:
-                    await client.post("/api/conversation", json={"panes": ["package/a-tool-package"]})
+                    await _converse(client, ["package/a-tool-package"], "Hello")
                     identifier = client.cookies["conversation"].split(".")[1]
                 conversation = site.web.limits.get(identifier)
                 before = [status.connected for status in conversation.toolboxes[0].statuses]
@@ -1098,7 +1308,7 @@ def test_a_dropped_conversation_s_tools_are_closed_off_the_request(tmp_path):
                 tmp_path / "data", backend=network_for(server).backend(), collection=tmp_path / "collection", **QUICK
             ) as site:
                 async with site.client() as client:
-                    await client.post("/api/conversation", json={"panes": ["package/a-tool-package"]})
+                    await _converse(client, ["package/a-tool-package"], "Hello")
                     identifier = client.cookies["conversation"].split(".")[1]
                     old = site.web.limits.get(identifier)
                     closing = asyncio.Event()
@@ -1120,50 +1330,6 @@ def test_a_dropped_conversation_s_tools_are_closed_off_the_request(tmp_path):
         return changed.status_code, pending
 
     assert asyncio.run(main()) == (200, 1)
-
-
-def test_a_conversation_whose_set_up_is_given_up_closes_the_tools_it_connected(tmp_path):
-    """The request is cancelled after the first pane's tools are connected and while the
-    second pane's are still connecting: what was connected is closed, and nothing is held."""
-
-    async def main():
-        async with tool_server("http") as server:
-            tool_package(tmp_path / "collection", {"stand-in": {"type": "http", "url": server.url}})
-            async with started(
-                tmp_path / "data", backend=network_for(server).backend(), collection=tmp_path / "collection", **QUICK
-            ) as site:
-                connected = asyncio.Event()
-                connect = site.web._toolbox
-                calls = []
-
-                async def first_quick_then_never(shown):
-                    calls.append(shown)
-                    if len(calls) > 1:
-                        await asyncio.Event().wait()
-                    toolbox = await connect(shown)
-                    connected.set()
-                    return toolbox
-
-                site.web._toolbox = first_quick_then_never
-                async with site.client() as client:
-                    body = {"panes": ["package/a-tool-package", "package/a-tool-package"]}
-                    setting_up = asyncio.create_task(client.post("/api/conversation", json=body))
-                    async with asyncio.timeout(5):
-                        await connected.wait()
-                    setting_up.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await setting_up
-                holding = [task for task in asyncio.all_tasks() if _holding(task)]
-                async with asyncio.timeout(5):
-                    await asyncio.gather(*holding)
-                return len(holding), site.web.limits.conversations
-
-    assert asyncio.run(main()) == (1, 0)
-
-
-def _holding(task: asyncio.Task) -> bool:
-    """Whether the task holds a tool server's connection open."""
-    return getattr(task.get_coro(), "__qualname__", None) == "_Connection._hold"
 
 
 def test_with_live_chat_on_the_service_does_not_start_without_an_operator(tmp_path):

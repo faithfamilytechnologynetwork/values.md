@@ -1,8 +1,13 @@
-"""A package's tool servers, connected when the package is activated and offered to the model.
+"""A package's tool servers, connected in a pane's first turn and offered to the model.
 
 The host connects each remote server the package declares, `http` (also when no `type` is
 given) and `sse`, through the MCP SDK, over the client `netguard` builds. It starts no local
 server. It offers a server no capabilities, so anything a server asks of the host is declined.
+
+Nothing is connected when a pane is set up, because setting up panes costs a visitor nothing
+and would otherwise open connections to somebody else's server without limit. The servers are
+connected once, when the pane's first turn has been admitted, and stay connected for the
+conversation. A turn given up while they connect does not end until they are closed.
 
 Connecting a server and listing its tools has the connect deadline, and each call the call
 deadline. A server that cannot be connected, or whose connection drops, is not connected, and
@@ -37,6 +42,8 @@ from values_host.settings import Settings
 
 CLIENT_INFO = mcp_types.Implementation(name="values-host", version=version("values-host"))
 
+CLOSED = "its connection was closed."
+
 
 class Quota(Protocol):
     """The day's calls to each tool server, by its address. The ledger keeps them."""
@@ -48,8 +55,9 @@ class Quota(Protocol):
 
 @dataclass(frozen=True)
 class Status:
-    """Whether a declared server is connected now, and if not, why not, in plain words. A
-    connected server that has had the day's calls is `spent`, and is not used until the next
+    """Whether a declared server is connected now, and if it could not be or no longer is, why
+    not, in plain words. Before the pane's first turn a remote server is not connected and has no
+    reason. A server that has had the day's calls is `spent`, and is not used until the next
     day."""
 
     server: DeclaredServer
@@ -63,24 +71,42 @@ class Status:
         server = self.server
         if not server.remote:
             return f"The local tool server {server.name} was not started: this host starts no local server."
-        if not self.connected:
-            return f"The tool server {server.name}, at {server.url}, is not connected: {self.reason}"
         if self.spent:
             return f"The tool server {server.name}, at {server.url}, is not available for the rest of today: {self.reason}"
+        if self.reason is not None:
+            return f"The tool server {server.name}, at {server.url}, is not connected: {self.reason}"
         return f"Questions in this pane may be sent to the tool server {server.name}, at {server.url}."
 
 
 class Toolbox:
-    """The tools of one package. Use `connect` to make one, and close it with `aclose` when the
-    conversation ends."""
+    """The tools of one package. Making one connects nothing: `connect` does, and `aclose`
+    closes what it connected, when the conversation ends."""
 
     def __init__(
-        self, servers: tuple[DeclaredServer, ...], connections: list[_Connection], settings: Settings, quota: Quota
+        self, package: Package, settings: Settings, backend: netguard.Backend | None = None, *, quota: Quota
     ) -> None:
-        self._servers = servers
-        self._connections = connections
+        backend = backend or netguard.Backend()
+        self._servers = package.servers
+        self._connections = [_Connection(server, settings, backend) for server in package.servers if server.remote]
         self._settings = settings
         self._quota = quota
+        self._asked = False
+
+    async def connect(self) -> None:
+        """Connects every remote server the package declares, all at once, each within the
+        connect deadline. A server that cannot be connected is shown as such, and the others are
+        used. Only the first call connects anything.
+
+        Given up part way, as when the visitor leaves, it returns only once every connection it
+        opened is closed, so whoever waits for it knows that none is left open."""
+        if self._asked:
+            return
+        self._asked = True
+        try:
+            await asyncio.gather(*(connection.open() for connection in self._connections))
+        except BaseException:
+            await self.aclose()
+            raise
 
     @property
     def statuses(self) -> list[Status]:
@@ -91,8 +117,8 @@ class Toolbox:
 
     def _status(self, connection: _Connection) -> Status:
         status = connection.status
-        if status.connected and self._quota.tool_calls_spent(connection.server.url):
-            return Status(connection.server, True, _spent(self._settings), spent=True)
+        if status.reason is None and self._quota.tool_calls_spent(connection.server.url):
+            return Status(connection.server, status.connected, _spent(self._settings), spent=True)
         return status
 
     @property
@@ -135,17 +161,6 @@ class Toolbox:
         await asyncio.gather(*(connection.close() for connection in self._connections))
 
 
-async def connect(
-    package: Package, settings: Settings, backend: netguard.Backend | None = None, *, quota: Quota
-) -> Toolbox:
-    """Connects every remote server the package declares, all at once, each within the connect
-    deadline. A server that cannot be connected is shown as such, and the others are used."""
-    backend = backend or netguard.Backend()
-    connections = [_Connection(server, settings, backend) for server in package.servers if server.remote]
-    await asyncio.gather(*(connection.open() for connection in connections))
-    return Toolbox(package.servers, connections, settings, quota)
-
-
 class _Connection:
     """One server's connection. The SDK's contexts must be entered and left in one task, so a
     task of its own holds them open until the connection is closed or drops."""
@@ -171,18 +186,15 @@ class _Connection:
 
     async def open(self) -> None:
         self._task = asyncio.create_task(self._hold())
-        try:
-            await self._ready.wait()
-        except BaseException:
-            # Opening was given up, as when the request that asked for it was cancelled: the
-            # connection closes as soon as it is made, and is not held open with no owner.
-            self._closing.set()
-            raise
+        await self._ready.wait()
 
     async def close(self) -> None:
+        """Closes the connection, or one still being made as soon as it is made, and returns when
+        it is closed."""
         self._closing.set()
-        if self._task is not None:
-            # Closing a session tells the server; a server that does not answer is not waited for.
+        if self._task is not None and not self._task.done():
+            # Closing a session tells the server; a server that does not answer is not waited for:
+            # past the deadline the task is cancelled, which closes the connection all the same.
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._task, self._settings.tool_connect_deadline)
 
@@ -224,6 +236,8 @@ class _Connection:
             self._reason = _reason(error, connected=self._session is not None)
         finally:
             self._session = None
+            if self._reason is None:
+                self._reason = CLOSED
             self._ready.set()
 
     async def _session_on(self, stack: contextlib.AsyncExitStack) -> ClientSession:

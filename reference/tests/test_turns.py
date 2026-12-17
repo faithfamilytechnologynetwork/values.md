@@ -5,6 +5,7 @@ the spending gate."""
 from __future__ import annotations
 
 import asyncio
+import time
 
 from conftest import STEWARD, write_package
 from standins import Script, StandInModel, Step, in_order, not_found, refusal, reply, silent
@@ -393,6 +394,26 @@ def test_the_ninth_tool_call_in_a_turn_stops_the_pane_whether_asked_at_once_or_o
         assert panes[0].stopped == outcome.stopped
 
 
+def test_connecting_a_pane_s_tools_counts_within_the_turn_s_deadline():
+    """The tools take longer to connect than the turn has. The pane stops at the turn's
+    deadline, having sent nothing, and the other pane keeps its answer."""
+
+    class SlowToConnect(standins.FixedTools):
+        async def connect(self) -> None:
+            await asyncio.sleep(8)
+
+    panes = _first_panes()[:2]
+    panes[1].tools = SlowToConnect(TOOLS)
+    model = StandInModel(lambda body: reply("Quick."))
+    began = time.monotonic()
+    quick, slow = _run(panes, "Hello", model, Settings(model_deadline=0.3, turn_deadline=0.3))
+    assert time.monotonic() - began < 5
+    assert (quick.index, quick.reply.content) == (0, "Quick.")
+    assert (slow.index, slow.cause) == (1, turn.DEADLINE)
+    assert slow.stopped == "This turn reached its limit of 0.3 seconds before this pane finished."
+    assert len(model.received) == 1
+
+
 def test_the_limit_on_tool_calls_is_for_each_turn():
     panes = _first_panes()[1:2]
     tools = standins.FixedTools(TOOLS)
@@ -440,14 +461,12 @@ def test_a_fault_in_the_host_stops_only_its_own_pane_and_says_where_it_was_raise
     """The last resort: an error the turn does not expect ends the pane it happens in, and the
     outcome names its type and place, never its text."""
 
-    class Faulty:
-        definitions = TOOLS
-
+    class Faulty(standins.FixedTools):
         async def call(self, call):
             raise KeyError("text that could hold what was sent")
 
     panes = [pane.plain(QUICK), pane.plain(QUICK)]
-    panes[0].tools = Faulty()
+    panes[0].tools = Faulty(TOOLS)
     model = StandInModel(in_order(standins.asking(("look_up", "{}")), reply("The other pane's answer.")))
     outcomes = {outcome.index: outcome for outcome in _run(panes, "Hello", model)}
     assert outcomes[0].stopped == turn.FAULT_REASON

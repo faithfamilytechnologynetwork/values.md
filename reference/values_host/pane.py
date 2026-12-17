@@ -57,8 +57,11 @@ def not_offered(call: ToolCall) -> ToolUse:
 
 
 class Tools(Protocol):
-    """The tools a pane offers the model. `definitions` is read for each request, so a tool
-    whose server is no longer connected is no longer offered."""
+    """The tools a pane offers the model. `connect` is awaited at the start of each of the pane's
+    turns, and only the first connects anything. `definitions` is read for each request, so a
+    tool whose server is no longer connected is no longer offered."""
+
+    async def connect(self) -> None: ...
 
     @property
     def definitions(self) -> list[dict]: ...
