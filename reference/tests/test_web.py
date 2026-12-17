@@ -187,10 +187,11 @@ def test_the_first_page_has_the_plain_pane_and_the_three_examples_in_mode_a(run)
     assert catholic["tools"] == pluralism["tools"] == []
 
 
-def test_the_page_has_every_notice_before_the_message_box():
+def test_the_page_has_every_notice_before_the_panes_and_the_message_box():
     page = (web.STATIC / "index.html").read_text(encoding="utf-8")
     text = " ".join(page.split())
-    box = text.index('<form id="compose"')
+    panes = text.index('<main id="window"')
+    assert panes < text.index('<form id="compose"')
     for notice in (
         "This is an experiment. What the models say here is not religious, legal or medical advice, "
         "and it is not a ruling.",
@@ -204,7 +205,7 @@ def test_the_page_has_every_notice_before_the_message_box():
         "does not control.",
         '<span id="run-by" hidden>This service is run by <span id="operator"></span>. </span>Its code is in',
     ):
-        assert 0 <= text.index(notice) < box, notice
+        assert 0 <= text.index(notice) < panes, notice
 
 
 def test_the_page_names_who_runs_the_service_as_text_and_only_when_it_is_set():
@@ -215,16 +216,24 @@ def test_the_page_names_who_runs_the_service_as_text_and_only_when_it_is_set():
     )
 
 
-def test_the_message_box_is_reached_only_past_the_notices():
-    """A first-time visitor sees the notices before typing. The box is the last thing on the
-    page, after the notices, and nothing on the page is taken out of the page's flow, so the box
-    cannot come into view without the notices coming into view first, and nothing covers them."""
+def test_the_message_box_stays_in_reach_and_covers_nothing_at_the_page_s_end():
+    """The box stays at the foot of the window as the page scrolls. It is sticky, not fixed, and
+    the last thing on the page, so at the page's end it sits below everything else. What the
+    service answers a message with is said in the box, where the visitor is looking."""
     page = (web.STATIC / "index.html").read_text(encoding="utf-8")
-    body = page[page.index("<body>") : page.index("</body>")]
-    assert body.count("<form") == 1 and body.rstrip().endswith("</form>")
-    assert body.index('<section class="notices"') < body.index('<form id="compose" class="compose">')
+    body = " ".join(page[page.index("<body>") : page.index("</body>")].split())
+    assert body.count("<form") == 1 and body.endswith("</form>")
+    assert '<form id="compose" class="compose"> <p id="status" class="status" role="status"></p>' in body
     style = (web.STATIC / "style.css").read_text(encoding="utf-8")
-    assert re.findall(r"position\s*:\s*([a-z-]+)", style) == []
+    assert re.findall(r"position\s*:\s*([a-z-]+)", style) == ["sticky"]
+    assert "\n.compose {\n  position: sticky;\n  bottom: 0;\n" in style
+
+
+def test_a_conversation_s_first_message_brings_the_panes_into_view():
+    script = (web.STATIC / "app.js").read_text(encoding="utf-8")
+    turn = script[script.index("async function turn(") : script.index("async function* jsonLines(")]
+    assert turn.index("const first = !state.started;") < turn.index("state.started = true;")
+    assert '  if (first) byId("window").scrollIntoView({ block: "start" });\n' in turn
 
 
 # What the offers carry.

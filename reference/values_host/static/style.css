@@ -55,6 +55,12 @@ pre {
 }
 
 /* The panes sit side by side. */
+.window {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
 .panes {
   display: grid;
   grid-auto-flow: column;
@@ -152,6 +158,10 @@ pre {
   align-items: center;
 }
 
+.choose select {
+  max-width: 100%;
+}
+
 .details dl {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -185,9 +195,11 @@ pre {
   font-weight: 600;
 }
 
-/* The message box is the last thing on the page, below the notices, and stays in the page's
-   flow: a first-time visitor reaches it only past them. */
+/* The message box stays in reach at the bottom of the window. It is sticky and the last thing on
+   the page, so at the page's end it sits below everything else and covers nothing. */
 .compose {
+  position: sticky;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -196,8 +208,12 @@ pre {
   padding: 0.5rem 0;
 }
 
+.compose .status,
 .compose .label {
   flex-basis: 100%;
+}
+
+.compose .label {
   font-size: 0.85rem;
 }
 
@@ -211,8 +227,25 @@ pre {
   display: none;
 }
 
-/* On a narrow screen the panes are reached one at a time. */
+/* On a narrow screen the panes are reached one at a time, and the spacing is tighter, so that the
+   notices and the message box fit on a phone's first screen together. */
 @media (max-width: 40rem) {
+  :root {
+    --gap: 0.5rem;
+  }
+
+  .notices {
+    padding-top: 0.25rem;
+  }
+
+  .compose {
+    padding: 0.25rem 0;
+  }
+
+  .compose textarea {
+    height: 2lh;
+  }
+
   .switcher {
     display: flex;
     gap: 0.25rem;

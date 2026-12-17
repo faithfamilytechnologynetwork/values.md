@@ -307,6 +307,7 @@ async function turn(text, box) {
     status(data.message);
     return;
   }
+  const first = !state.started;
   state.started = true;
   box.value = "";
   const waiting = state.panes.map((shown) => {
@@ -315,6 +316,9 @@ async function turn(text, box) {
     shown.parts.transcript.append(pending);
     return pending;
   });
+  // A conversation's first message brings the panes into view, so the answers are what the
+  // visitor sees.
+  if (first) byId("window").scrollIntoView({ block: "start" });
   let done = false;
   try {
     for await (const line of jsonLines(response)) {

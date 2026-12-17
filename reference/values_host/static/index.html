@@ -14,25 +14,6 @@
   other pane has one value system installed, as the values.md standard says.</p>
 </header>
 
-<nav id="switcher" class="switcher" aria-label="Panes"></nav>
-<main id="panes" class="panes"></main>
-
-<section class="chooser" aria-labelledby="chooser-title">
-  <h2 id="chooser-title">Add a pane</h2>
-  <p>A window holds from one to five panes. Changing the panes after a message has been sent
-  starts a new conversation in every pane.</p>
-  <div class="choose">
-    <label for="choice">Pane</label>
-    <select id="choice"></select>
-    <button id="add" type="button">Add this pane</button>
-  </div>
-  <div id="details" class="details"></div>
-  <details id="refused-box" class="refused" hidden>
-    <summary>Folders in the collection that cannot be activated</summary>
-    <ul id="refused"></ul>
-  </details>
-</section>
-
 <section class="notices" aria-label="Before you type">
   <p>This is an experiment. What the models say here is not religious, legal or medical advice,
   and it is not a ruling.</p>
@@ -50,9 +31,29 @@
   commit <span id="commit"></span>.</span></p>
 </section>
 
-<p id="status" class="status" role="status"></p>
+<main id="window" class="window">
+  <nav id="switcher" class="switcher" aria-label="Panes"></nav>
+  <div id="panes" class="panes"></div>
+</main>
+
+<section class="chooser" aria-labelledby="chooser-title">
+  <h2 id="chooser-title">Add a pane</h2>
+  <p>A window holds from one to five panes. Changing the panes after a message has been sent
+  starts a new conversation in every pane.</p>
+  <div class="choose">
+    <label for="choice">Pane</label>
+    <select id="choice"></select>
+    <button id="add" type="button">Add this pane</button>
+  </div>
+  <div id="details" class="details"></div>
+  <details id="refused-box" class="refused" hidden>
+    <summary>Folders in the collection that cannot be activated</summary>
+    <ul id="refused"></ul>
+  </details>
+</section>
 
 <form id="compose" class="compose">
+  <p id="status" class="status" role="status"></p>
   <label for="message" class="label">Your message to every pane</label>
   <textarea id="message" rows="3"></textarea>
   <button id="send" type="submit">Send to every pane</button>

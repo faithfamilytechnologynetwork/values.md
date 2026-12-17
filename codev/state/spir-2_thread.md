@@ -841,3 +841,53 @@ not closed; the toolboxes kept only at the end; `serve` letting the application'
 through. One more live message to every pane, $0.0027, for the new phone screenshots:
 `2-phase_5-phone-first-page.png`, `2-phase_5-phone-answered.png`, and
 `2-phase_5-phone-notices.png` (where the box first comes into view).
+
+### Phase 5, second review round, and the layout after it
+
+Round 2 (of commit 7a6f836): Codex approved with no issues, Claude approved with notes that do
+not block, Gemini was skipped (quota). Porch moved to phase 6.
+
+**The commit that holds this entry is not reviewed yet: phase 6's round covers it.** It is the
+architect's change to the layout, asked for while round 2 ran, and it replaces the in-flow
+message box described above:
+- The notices are straight under the intro and before the panes, with the same wording. The
+  message box is sticky at the bottom of the window again and the last thing on the page.
+  "Add a pane" stays below the panes.
+- A conversation's first message brings the panes into view.
+- The status line ("Setting up the panes…", the refusals) moved into the message box, or it
+  would be off screen while the visitor is at the box.
+- On a narrow screen the spacing is tighter and the box is two lines high. The intro and the
+  notices' wording are unchanged.
+
+Measured in headless Chrome against the running service, scrolled to the top on first load with
+the box showing:
+
+| Window | Notices fully above the box | Notices end at | Box starts at |
+|---|---|---|---|
+| 390x844 | 5 of 5 | 528 | 756 |
+| 1280x800 | 5 of 5 | 262 | 681 |
+| 390x664 | 5 of 5 | 528 | 576 |
+| 375x667 | 4 of 5 | 591 | 579 |
+| 320x568 | 2 of 5 | 635 | 451 |
+
+At every size the notices come before the panes, each can be scrolled clear of the box, and at
+the page's end nothing is under the box. After the first message every pane's answer starts
+above the box (on a phone, in the pane on screen). The three smaller sizes were measured with
+the tests' stand-in model; the first two also with the real one, one message each, $0.0049
+together. Screenshots: `2-phase_5-phone-first-page.png`, `2-phase_5-phone-answered.png`,
+`2-phase_5-wide-first-page.png`, `2-phase_5-wide-answered.png`.
+
+610 offline tests pass. Six more deliberate breaks, each failing on its own test and put back
+byte for byte: the panes above the notices, the box not sticky, the box fixed, the status
+outside the box, the panes not brought into view, and every message bringing them into view.
+
+From Claude's second review, for phase 6 and the review:
+- `POST /api/conversation` has no limit of its own, and each call opens a session with every
+  server the chosen panes declare. The daily cap counts tool calls, not connections, so it does
+  not bound that traffic. The spec's list of limits does not cover it: sent to the architect.
+- `Conversation.aclose` and `Toolbox.aclose` gather without `return_exceptions`: left, because
+  a connection's task catches its own errors, and one that still escaped should be seen.
+- If `/api/offers` cannot be read, the page does not say who runs the service; nobody can send
+  a message in that state.
+- The plan's settings have no `OPERATOR`: a deviation to record in the review, with no edit to
+  the plan (the architect's decision).
