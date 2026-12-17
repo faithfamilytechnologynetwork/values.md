@@ -168,9 +168,10 @@ def rule_fixtures() -> list[str]:
         judgement = verdict.packages[case["package"]]
         if judgement.accepted != case["accepted"] or _codes(judgement) != case["codes"]:
             found.append(f"{label}: accepted={judgement.accepted} {_codes(judgement)}, expected accepted={case['accepted']} {case['codes']}")
-        wanted = case.get("message_includes")
-        if wanted is not None and not any(wanted in failure.message for failure in judgement.failures):
-            found.append(f"{label}: no failure message includes {wanted!r}")
+        wanted = case.get("message_includes", [])
+        for text in [wanted] if isinstance(wanted, str) else wanted:
+            if not any(text in failure.message for failure in judgement.failures):
+                found.append(f"{label}: no failure message includes {text!r}")
     for rule in COLLECTION_RULES:
         if not any(case["codes"] and all(code.split(":")[0] == rule for code in case["codes"]) for case in manifest["cases"]):
             found.append(f"no case in rules.json breaks {rule} alone")
